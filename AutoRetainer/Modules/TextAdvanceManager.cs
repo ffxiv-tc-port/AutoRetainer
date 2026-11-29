@@ -7,7 +7,9 @@ internal static class TextAdvanceManager
 {
     private static bool WasChanged = false;
 
-    private static bool IsBusy => (Utils.IsBusy || VoyageScheduler.Enabled || MultiMode.HoldsOtherAutomationForPanelResume) && !SchedulerMain.CharacterPostProcessLocked;
+    // 同 NewYesAlreadyManager:收尾中替對方回房時照常暫停 TextAdvance。
+    private static bool IsBusy => ((Utils.IsBusy || VoyageScheduler.Enabled || MultiMode.HoldsOtherAutomationForPanelResume) && !SchedulerMain.CharacterPostProcessLocked)
+        || PostprocessHomeReturn.IsRunning;
 
     /// <summary>true＝已經要求 TextAdvance 暫停（之後哪一次 Tick 看到不忙才解除）。</summary>
     internal static bool IsLocked => WasChanged;

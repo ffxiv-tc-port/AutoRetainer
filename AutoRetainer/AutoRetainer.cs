@@ -49,6 +49,8 @@ public unsafe class AutoRetainer : IDalamudPlugin
     internal QuickSellItems quickSellItems;
     internal TaskManager TaskManager;
     internal TaskManager ODMTaskManager;
+    /// <summary>Only <see cref="PostprocessHomeReturn"/> uses it: the main queue is held by the postprocess wait while it runs.</summary>
+    internal TaskManager HomeReturnTaskManager;
     internal Memory Memory;
     internal bool WasEnabled = false;
     internal bool IsCloseActionAutomatic = false;
@@ -214,6 +216,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
         NotificationMasterApi = new(Svc.PluginInterface);
         // showDebug 同上面的 TaskManager：跟隨 /autoretainer debug。
         ODMTaskManager = TaskTimeoutLog.Attach(new(new(timeLimitMS: 60 * 1000, abortOnTimeout: true, showDebug: C.Verbose)), "AutoRetainer/ODM");
+        HomeReturnTaskManager = TaskTimeoutLog.Attach(new(new(timeLimitMS: 20000, abortOnTimeout: true, showDebug: C.Verbose)), "AutoRetainer/HomeReturn");
 
         Safety.Check();
 
@@ -280,7 +283,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
     }
 
     /// <summary>
-    /// 讓兩個常駐 TaskManager 的 dalamud.log 除錯輸出跟上 <see cref="Config.Verbose"/>
+    /// 讓常駐 TaskManager 的除錯輸出跟上 <see cref="Config.Verbose"/>
     /// （<c>/autoretainer debug</c>）當下的值。
     /// </summary>
     /// <remarks>
@@ -290,9 +293,10 @@ public unsafe class AutoRetainer : IDalamudPlugin
     internal void SyncTaskManagerDebugOutput()
     {
         var verbose = C.Verbose;
-        // 兩個都可能還沒建好（Load() 途中被呼叫、或第二實例根本沒跑 Load）。
+        // 每個都可能還沒建好（Load() 途中被呼叫、或第二實例根本沒跑 Load）。
         if(TaskManager != null) TaskManager.DefaultConfiguration.ShowDebug = verbose;
         if(ODMTaskManager != null) ODMTaskManager.DefaultConfiguration.ShowDebug = verbose;
+        if(HomeReturnTaskManager != null) HomeReturnTaskManager.DefaultConfiguration.ShowDebug = verbose;
     }
 
     private void CommandHandler(string command, string arguments)
@@ -636,6 +640,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
         // update rather than from the queue they are watching.
         AutomoveManager.Tick();
         WorkshopBellApproach.Tick();
+        PostprocessHomeReturn.Tick();
         RetainerBulkOperation.Tick();
         // 僱員開著時每幀都會進來：只要探險 ID，不建整份僱員清單。查到的那一筆名字就等於 name。
         if(Svc.Condition[ConditionFlag.OccupiedSummoningBell] && Utils.TryGetCurrentRetainer(out var name) && GameRetainerManager.TryGetVentureIdByName(name, out var ventureId))
@@ -780,6 +785,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
     {
         if(Svc.Framework.IsFrameworkUnloading || !Svc.Framework.IsInFrameworkUpdateThread) return;
         Safe(() => GCExpertDeliveryLoop.Stop(Loc.T("Stopped: AutoRetainer was unloaded.")));
+        Safe(() => PostprocessHomeReturn.Cancel("plugin unload"));
         Safe(() => AutomoveManager.StopIfOurs("plugin unload"));
     }
 

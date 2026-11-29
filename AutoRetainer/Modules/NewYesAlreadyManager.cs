@@ -7,7 +7,9 @@ internal static class NewYesAlreadyManager
 {
     private static bool WasChanged = false;
 
-    private static bool IsBusy => (Utils.IsBusy || VoyageScheduler.Enabled || MultiMode.HoldsOtherAutomationForPanelResume) && !SchedulerMain.CharacterPostProcessLocked;
+    // 收尾期間照舊放開;但收尾中替對方回房時本插件自己要按進屋確認框,不能讓 YesAlready 同幀搶按。
+    private static bool IsBusy => ((Utils.IsBusy || VoyageScheduler.Enabled || MultiMode.HoldsOtherAutomationForPanelResume) && !SchedulerMain.CharacterPostProcessLocked)
+        || PostprocessHomeReturn.IsRunning;
 
     /// <summary>true＝已經要求 YesAlready 暫停（之後哪一次 Tick 看到不忙才解除）。</summary>
     internal static bool IsLocked => WasChanged;

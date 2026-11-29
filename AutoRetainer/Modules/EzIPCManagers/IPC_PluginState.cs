@@ -81,6 +81,7 @@ public class IPC_PluginState
         {
             GCExpertDeliveryLoop.EmergencyStop(Loc.T("Stopped: another plugin requested an emergency stop of all AutoRetainer functions."));
             MultiModeRoundTrip.Cancel("IPC DisableAllFunctions（艦隊急停）", MultiModeRoundTrip.ResultCode.CancelledStop);
+            PostprocessHomeReturn.Cancel("IPC DisableAllFunctions");
             AutoGCHandin.Operation = false;
         });
     }
@@ -344,6 +345,29 @@ public class IPC_PluginState
     /// Reads one volatile int, so it deliberately skips the framework gate.</summary>
     [EzIPC]
     public int GetWorkshopBellApproachState() => WorkshopBellApproach.StateValue;
+
+    /// <summary>For the plugin AutoRetainer is currently waiting on in a character postprocess: takes the character
+    /// back into its own Free Company house (or private house when it has no FC house) - Lifestream teleports to the
+    /// door (about 250 Gil), then AutoRetainer enters the house and, when no bell is in reach inside, the Company
+    /// Workshop. Never goes to an apartment or inn. Bounded (8 min) and cancelled as soon as the postprocess hold is
+    /// released. Returns 1 = started (poll <see cref="GetPostprocessHomeReturnState"/>), -1 = the character has no
+    /// house, 0 = refused for another reason (an Information line says why).</summary>
+    [EzIPC]
+    public int StartPostprocessHomeReturn()
+    {
+        return IpcFrameworkGate.Run(nameof(StartPostprocessHomeReturn), () =>
+        {
+            var result = PostprocessHomeReturn.TryStart(out var refused);
+            if(result == PostprocessHomeReturn.StartRefused) PluginLog.Information($"[PostprocessHomeReturn] Refused: {refused}.");
+            return result;
+        }, PostprocessHomeReturn.StartRefused, "the caller is told nothing was started");
+    }
+
+    /// <summary>State of the last <see cref="StartPostprocessHomeReturn"/>: 0 = never started, 1 = travelling,
+    /// 2 = inside the house or its workshop, 3 = gave up (reason in an Information line).
+    /// Reads one volatile int, so it deliberately skips the framework gate.</summary>
+    [EzIPC]
+    public int GetPostprocessHomeReturnState() => PostprocessHomeReturn.StateValue;
 
     /// <summary>Enqueues AutoRetainer's own "walk up to the summoning bell, open it, pick this retainer,
     /// open their item storage" chain. Returns false without enqueuing anything when a precondition does

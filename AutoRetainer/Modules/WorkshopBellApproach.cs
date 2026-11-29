@@ -58,6 +58,7 @@ internal static class WorkshopBellApproach
         else if(!VoyageUtils.Workshops.Contains(Svc.ClientState.TerritoryType)) refused = $"not in a Company Workshop (territory {Svc.ClientState.TerritoryType})";
         else if(!SchedulerMain.CharacterPostProcessLocked) refused = "no character postprocess is holding AutoRetainer (outside of one, use EnqueueApproachWorkshopBell)";
         else if(IsWalking) refused = "already walking to a summoning bell";
+        else if(PostprocessHomeReturn.IsRunning) refused = "a home return is still running";
         else if(AutoGCHandin.Operation || Utils.LifestreamIsBusy()) refused = "a Grand Company handin or Lifestream is running";
         else if(IsOccupied()) refused = "the character is occupied";
         else if(Utils.GetReachableRetainerBell(false) != null) refused = "a summoning bell is already within reach";
