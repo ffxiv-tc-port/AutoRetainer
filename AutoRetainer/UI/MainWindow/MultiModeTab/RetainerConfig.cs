@@ -21,7 +21,7 @@ public static unsafe class RetainerConfig
     internal static void DrawTradeableGearHubCombo(OfflineCharacterData data)
     {
         C.TradeableGearHub.TryGetValue(data.CID, out var hubId);
-        var hub = hubId == 0 ? null : data.RetainerData.FirstOrDefault(x => x.RetainerID == hubId);
+        var hub = hubId == 0 ? null : TradeableGearHub.FindRetainer(data, hubId);
         var label = hubId == 0 ? Loc.T("Not selected") : hub == null ? Loc.T("(retainer not found)") : Censor.Retainer(hub.Name);
         ImGuiEx.SetNextItemWidthScaled(150f);
         if(ImGui.BeginCombo("##tradeableGearHub", label, ImGuiComboFlags.HeightLarge))

@@ -17,11 +17,22 @@ internal static class TradeableGearHub
     {
         name = null;
         if(data == null || !C.TradeableGearHub.TryGetValue(data.CID, out var hubId) || hubId == 0) return false;
-        var hub = data.RetainerData.FirstOrDefault(x => x.RetainerID == hubId);
+        var hub = FindRetainer(data, hubId);
         if(hub == null || hub.Name.IsNullOrEmpty()) return false;
-        if(!GCExpertDeliveryLoop.ResolveRetainers(data).Contains(hub.Name)) return false;
+        if(!GCExpertDeliveryLoop.IsRetainerResolved(data, hub.Name)) return false;
         name = hub.Name;
         return true;
+    }
+
+    /// <summary>＝<c>data.RetainerData.FirstOrDefault(x => x.RetainerID == retainerId)</c>，但不建閉包（設定頁每幀每列問）。</summary>
+    internal static OfflineRetainerData FindRetainer(OfflineCharacterData data, ulong retainerId)
+    {
+        var list = data.RetainerData;
+        for(var i = 0; i < list.Count; i++)
+        {
+            if(list[i].RetainerID == retainerId) return list[i];
+        }
+        return null;
     }
 
     /// <param name="retainer">要存給的僱員名字；null＝不知道（當成非集中僱員）。</param>

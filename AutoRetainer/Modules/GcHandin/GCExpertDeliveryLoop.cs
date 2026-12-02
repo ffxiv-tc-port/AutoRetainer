@@ -367,15 +367,18 @@ internal static unsafe partial class GCExpertDeliveryLoop
     internal static List<string> ResolveRetainers(OfflineCharacterData data)
     {
         var result = new List<string>();
-        MatchRetainers(data, result);
+        MatchRetainers(data, result, null);
         return result;
     }
 
     /// <summary>＝<c>ResolveRetainers(data).Count</c>，但不建清單（設定頁的角色表每幀每列問一次）。</summary>
-    internal static int CountRetainers(OfflineCharacterData data) => MatchRetainers(data, null);
+    internal static int CountRetainers(OfflineCharacterData data) => MatchRetainers(data, null, null);
 
-    /// <summary>回傳符合的僱員數；<paramref name="result"/> 不是 null 時依序加入名字。</summary>
-    private static int MatchRetainers(OfflineCharacterData data, List<string> result)
+    /// <summary>＝<c>ResolveRetainers(data).Contains(name)</c>，但不建清單（設定頁的集中僱員欄每幀每列問一次）。</summary>
+    internal static bool IsRetainerResolved(OfflineCharacterData data, string name) => name != null && MatchRetainers(data, null, name) > 0;
+
+    /// <summary>回傳符合的僱員數；<paramref name="result"/> 不是 null 時依序加入名字；<paramref name="only"/> 不是 null 時只數這個名字（序數比較）。</summary>
+    private static int MatchRetainers(OfflineCharacterData data, List<string> result, string only)
     {
         if(data == null) return 0;
         var count = 0;
@@ -387,6 +390,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
             {
                 var name = retainer.Name.ToString();
                 if(name.IsNullOrEmpty()) continue;
+                if(only != null && name != only) continue;
                 if(names.Contains(name))
                 {
                     count++;
@@ -403,6 +407,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
         {
             var name = retainer.Name.ToString();
             if(name.IsNullOrEmpty()) continue;
+            if(only != null && name != only) continue;
             // ⚠️ 這裡刻意用不建立條目的版本。Utils.GetAdditionalData 會把查不到的鍵補上一筆空資料,
             //    而這個查詢會掃過**每一個角色的每一個僱員**(UI 每幀、開跑前驗證各一次)。
             //    語意完全相同:新建的條目 EntrustPlan 是 Guid.Empty,而上面那道閘門已經排除了
