@@ -127,6 +127,7 @@ internal static unsafe partial class AutoGCHandin
                     if(NowMs - PhaseEnteredAt < RefreshTimeoutMs) return true;
                     PluginLog.Information($"[GCHandin] 無法主動刷新清單（{NowMs - PhaseEnteredAt}ms，{DescribeSupplyListGate()} {GCSupplyRefresh.DescribeGate()}），退回等遊戲自己重建");
                     StatCycles++;
+                    HandinCyclesTotal++;
                     StatFallback++;
                     ResetPhase();
                     return false;

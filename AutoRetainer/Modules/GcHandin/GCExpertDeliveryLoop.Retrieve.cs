@@ -80,6 +80,9 @@ internal static unsafe partial class GCExpertDeliveryLoop
         return used;
     }
 
+    /// <summary>與取回端回「被擋」的判定看同一組容器（背包、兵裝庫、裝備中）。</summary>
+    private static bool IsUniqueCopyHeld(uint itemId) => Utils.GetItemCount(Utils.PlayerEntireInventory, itemId) > 0;
+
     private static bool AllRetainerPagesReadable()
     {
         foreach(var type in Utils.RetainerInventories)
@@ -135,6 +138,16 @@ internal static unsafe partial class GCExpertDeliveryLoop
 
         if(RetainerIndex >= Retainers.Count)
         {
+            if(RoundEndReason == RoundEnd.NoGearLeft && ExpertDeliveryLoopSkipRules.NeedsVerifyWalk(RetrievedThisRound, BlockedOnlyRetainers.SkippedThisRound, RoundVerifyWalk))
+            {
+                // 只補開靠記憶跳過的那幾位：其餘這次開鈴剛開過，而之後沒取到任何東西，再開結果一樣。
+                PluginLog.Information($"[ExpertDeliveryLoop] Nothing was retrieved this round, but {BlockedOnlyRetainers.SkippedThisRound} retainer(s) were skipped because they only held blocked unique items last time. Opening those once more without that memory before leaving the bell.");
+                RoundVerifyWalk = true;
+                VerifyWalks++;
+                BlockedOnlyRetainers.ForgetAll();
+                RetainerIndex = 0;
+                return;
+            }
             // 名單走完了。RoundEndReason 維持 NoGearLeft,繳完這批就收工。
             SetPhase(Phase.CloseBell);
             return;
@@ -153,6 +166,11 @@ internal static unsafe partial class GCExpertDeliveryLoop
         }
 
         var name = Retainers[RetainerIndex];
+        if(RoundVerifyWalk && !BlockedOnlyRetainers.WasSkippedThisRound(name))
+        {
+            RetainerIndex++;
+            return;
+        }
         // 只有在上面那道閘門為 true 時,這個 false 才真的代表「這個僱員不存在」。
         if(!Utils.TryGetRetainerByName(name, out var listed))
         {
@@ -175,7 +193,20 @@ internal static unsafe partial class GCExpertDeliveryLoop
             return;
         }
 
+        var blockedOnly = BlockedOnlyRetainers.TrySkip(name, listTrusted, listItemCount, IsUniqueCopyHeld);
+        if(blockedOnly > 0)
+        {
+            // 打開也只會再得到同樣的「被擋」，所以照樣算進被擋，下一輪才會回來取。
+            RoundBlockedUnique += blockedOnly;
+            VisitsSkippedBlockedOnly++;
+            PluginLog.Information($"[ExpertDeliveryLoop] Not opening {name} ({RetainerIndex + 1}/{Retainers.Count}): last time everything deliverable left on it was blocked by a unique item already held, its list count is unchanged and those items are still held. Counted as {blockedOnly} blocked item(s). listItems={listItemCount}");
+            RetainerIndex++;
+            return;
+        }
+        BlockedOnlyRetainers.Forget(name);
+
         SelectedListItemCount = listItemCount;
+        RoundRetainersOpened++;
         PluginLog.Information($"[ExpertDeliveryLoop] Opening item storage of {name} ({RetainerIndex + 1}/{Retainers.Count}). listItems={listItemCount} listTrusted={listTrusted}");
         P.TaskManager.Enqueue(() => RetainerListHandlers.SelectRetainerByName(name), $"SelectRetainerByName({name})");
         P.TaskManager.Enqueue(() => Utils.TryGetCurrentRetainer(out _), $"WaitCurrentRetainer({name})");
@@ -202,6 +233,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
         }
         RetainerRetrieve.ResetTracking();
         SkippedItems.Clear();
+        BlockedUniqueItems.Clear();
         DeferredItems.Clear();
         PassFired = 0;
         SetPhase(Phase.Retrieve);
@@ -240,9 +272,16 @@ internal static unsafe partial class GCExpertDeliveryLoop
                 return;
             }
             OccupiedAtStowResume = -1;
-            var emptied = ExpertDeliveryLoopSkipRules.IsEmptiedVerdict(true, SkippedItems.Count, DeferredItems.Count, AllRetainerPagesReadable());
+            var readable = AllRetainerPagesReadable();
+            var emptied = ExpertDeliveryLoopSkipRules.IsEmptiedVerdict(true, SkippedItems.Count, DeferredItems.Count, readable);
             if(emptied) EmptiedRetainers.Add(Retainers[RetainerIndex]);
-            PluginLog.Information($"[ExpertDeliveryLoop] {Retainers[RetainerIndex]} has no more deliverable gear. emptied={emptied} skipped={SkippedItems.Count} deferred={DeferredItems.Count}");
+            var blockedOnly = ExpertDeliveryLoopSkipRules.IsBlockedOnlyVerdict(true, SkippedItems, BlockedUniqueItems, DeferredItems.Count, readable);
+            if(blockedOnly)
+            {
+                RoundAllBlockedOpens++;
+                BlockedOnlyRetainers.Remember(Retainers[RetainerIndex], CountOccupiedRetainerSlots(), BlockedUniqueItems);
+            }
+            PluginLog.Information($"[ExpertDeliveryLoop] {Retainers[RetainerIndex]} has no more deliverable gear. emptied={emptied} blockedOnly={blockedOnly} skipped={SkippedItems.Count} deferred={DeferredItems.Count}");
             SetPhase(Phase.LeaveRetainer);
             return;
         }
@@ -274,6 +313,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
 
             case RetainerRetrieve.ResultBlockedUnique:
                 RoundBlockedUnique++;
+                BlockedUniqueItems.Add(itemId);
                 goto case RetainerRetrieve.ResultNotPresent;
             case RetainerRetrieve.ResultInCrystals:
             case RetainerRetrieve.ResultNotPresent:

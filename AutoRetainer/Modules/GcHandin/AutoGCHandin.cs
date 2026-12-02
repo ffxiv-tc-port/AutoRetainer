@@ -188,6 +188,10 @@ internal static unsafe partial class AutoGCHandin
     /// </summary>
     internal static int SealCapPauses;
 
+    /// <summary>送出後確認過獎勵視窗關閉的繳交次數（與 <see cref="StatCycles"/> 同處累加），單調遞增、不歸零；
+    /// 只給稀有品繳交循環取差值當交叉核對，不受 Verbose 閘門影響。</summary>
+    internal static int HandinCyclesTotal;
+
     private static long NowMs => Environment.TickCount64;
 
     private static void SetPhase(HandinPhase phase)
@@ -264,6 +268,7 @@ internal static unsafe partial class AutoGCHandin
         var now = NowMs;
         string outcome;
         StatCycles++;
+        HandinCyclesTotal++;
         if(fellBack)
         {
             outcome = $"退回等遊戲重建(已送出{RefreshSendCount}次)";

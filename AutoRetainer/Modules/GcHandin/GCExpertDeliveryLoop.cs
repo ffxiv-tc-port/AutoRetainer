@@ -194,6 +194,12 @@ internal static unsafe partial class GCExpertDeliveryLoop
     private static int SelectedListItemCount = -1;
     private static int VisitsSkippedEmptied;
     private static int VisitsSkippedListEmpty;
+    /// <summary>只在 <see cref="TryBeginCharacter"/> 清空；補開時只忘掉記住的僱員。</summary>
+    private static readonly ExpertDeliveryBlockedOnlyMemory BlockedOnlyRetainers = new();
+    /// <summary>這一輪正在補開靠記憶跳過的僱員；每輪最多一次。</summary>
+    private static bool RoundVerifyWalk;
+    private static int VisitsSkippedBlockedOnly;
+    private static int VerifyWalks;
     /// <summary>這一輪為了找鈴送過幾次傳送。第一次之後還沒鈴就重送一次,第二次之後才停。</summary>
     private static int BellTravelsThisRound;
 
@@ -233,6 +239,8 @@ internal static unsafe partial class GCExpertDeliveryLoop
 
     /// <summary>這一輪永遠拿不到、不必再看的道具(重複的獨占道具等)。</summary>
     private static readonly HashSet<uint> SkippedItems = [];
+    /// <summary><see cref="SkippedItems"/> 裡因「身上已有同一件珍稀品」而跳過的；與它同時清空。</summary>
+    private static readonly HashSet<uint> BlockedUniqueItems = [];
 
     /// <summary>這一趟已經送過指令、正在飛的道具。與 <see cref="SkippedItems"/> 不同:
     /// 這些等落地之後還要再看一次。有它才能在等某一件落地的同時繼續對別的格子送指令 ——

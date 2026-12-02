@@ -137,10 +137,12 @@ internal static unsafe partial class GCExpertDeliveryLoop
 
     private static void TickEnsureBell()
     {
+        MarkRoundStart();
         if(Utils.IsBusy) return;
 
         if(GetPreferredBell() != null)
         {
+            MarkBellReached();
             if(BellTravelsThisRound > 0)
             {
                 var dest = GetBellDestination(Player.CID);

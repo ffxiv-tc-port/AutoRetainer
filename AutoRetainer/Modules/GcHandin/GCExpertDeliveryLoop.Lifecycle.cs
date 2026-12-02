@@ -94,6 +94,8 @@ internal static unsafe partial class GCExpertDeliveryLoop
         ListCountDistrusted = false;
         VisitsSkippedEmptied = 0;
         VisitsSkippedListEmpty = 0;
+        VisitsSkippedBlockedOnly = 0;
+        VerifyWalks = 0;
         StatusText = "";
 
         if(startHere)
@@ -229,6 +231,9 @@ internal static unsafe partial class GCExpertDeliveryLoop
         SkippedItems.Clear();
         DeferredItems.Clear();
         EmptiedRetainers.Clear();
+        BlockedOnlyRetainers.Clear();
+        BlockedUniqueItems.Clear();
+        ResetRoundTiming();
         BellOpenedByLoop = false;
         ListCalibratedThisBell = false;
         SelectedListItemCount = -1;
@@ -259,7 +264,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
             summary += " " + string.Format(Loc.T("Ventures resent: {0}."), VenturesResentTotal);
             PluginLog.Information($"[ExpertDeliveryLoop] Venture refresh over this run: characters={VentureCharacters} resent={VenturesResentTotal} collectedOnly={VenturesCollectedOnlyTotal} skipped={VentureSkippedTotal}.");
         }
-        PluginLog.Information($"[ExpertDeliveryLoop] Retainer visits skipped over this run: alreadyEmptied={VisitsSkippedEmptied} listShowsEmpty={VisitsSkippedListEmpty} listCountDistrusted={ListCountDistrusted}.");
+        PluginLog.Information($"[ExpertDeliveryLoop] Retainer visits skipped over this run: alreadyEmptied={VisitsSkippedEmptied} listShowsEmpty={VisitsSkippedListEmpty} blockedOnlyFromMemory={VisitsSkippedBlockedOnly} verifyWalks={VerifyWalks} listCountDistrusted={ListCountDistrusted}.");
         if(stillBusy) summary += " " + Loc.T("The loop has stopped, but work already queued in AutoRetainer will finish on its own.");
         if(success)
         {

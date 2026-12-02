@@ -622,11 +622,14 @@ internal static unsafe class GCContinuation
     // 診斷：一次兌換（EnqueueInitiation 到 CloseExchange）買了什麼。只在框架執行緒上碰。
     private static readonly List<string> PurchaseLog = [];
     private static uint PurchaseLogSealsSpent;
+    /// <summary>單調遞增、不歸零；稀有品繳交循環取差值，把這一輪中途花掉的軍票加回軍票增量。</summary>
+    internal static long SealsSpentTotal;
 
     private static void NotePurchase(uint itemId, uint purchased, uint spent)
     {
         PurchaseLog.Add($"{ExcelItemHelper.GetName(itemId)}(id {itemId})×{purchased}/{spent} 軍票");
         PurchaseLogSealsSpent += spent;
+        SealsSpentTotal += spent;
     }
 
     private static void LogPurchaseSummary()

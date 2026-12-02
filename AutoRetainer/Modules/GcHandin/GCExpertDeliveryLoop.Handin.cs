@@ -36,20 +36,24 @@ internal static unsafe partial class GCExpertDeliveryLoop
     private static void TickHandin()
     {
         if(Utils.IsBusy) return;
+        MarkLeftBell();
 
         if(!HasDeliverableGear())
         {
             if(RoundEndReason == RoundEnd.ReserveReached)
             {
+                LogRoundTiming(false, RoundBlockedUnique, "stop");
                 Stop(Loc.T("Stopped: the inventory is down to the reserve but holds nothing that can be delivered."));
                 return;
             }
+            LogRoundTiming(false, RoundBlockedUnique, "finish");
             FinishSuccessfully(Loc.T("Finished: the retainers have no more gear to deliver."));
             return;
         }
 
         PluginLog.Information($"[ExpertDeliveryLoop] Starting handin round {HandinRounds + 1} with {RetrievedThisRound} item(s) retrieved this round.");
         BeginHandinRoundStats();
+        BeginRoundHandinCounts();
         if(HasGCTarget)
         {
             // 使用者指定了繳交點:自己導航過去,然後只接繳交那一段。
@@ -63,6 +67,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
             P.TaskManager.Enqueue(() => !Utils.LifestreamIsBusy(), "WaitLifestreamBeforeHandin", new(timeLimitMS: 5 * 60 * 1000));
             P.TaskManager.Enqueue(() =>
             {
+                MarkGcArrived();
                 LogGcArrivalOnce();
                 GCContinuation.EnqueueInitiation(true);
             }, "EnqueueInitiation");
@@ -139,16 +144,19 @@ internal static unsafe partial class GCExpertDeliveryLoop
 
     private static void TickHandinWait()
     {
+        SampleGcSprint();
         if(ChainFinished)
         {
             PluginLog.Information($"[ExpertDeliveryLoop] Handin round {HandinRounds} finished. Round end reason: {RoundEndReason}.");
             // EndHandinRoundStats 會把這個計數歸零，先抄下來。
             var blockedUnique = RoundBlockedUnique;
+            var freedByHandin = blockedUnique > 0 && RetrievedThisRound > 0;
+            LogRoundTiming(true, blockedUnique, RoundEndReason != RoundEnd.NoGearLeft || freedByHandin ? "anotherRound" : "finish");
             if(EndHandinRoundStats()) return;
             if(RoundEndReason == RoundEnd.NoGearLeft)
             {
                 // 身上已有同一件珍稀品而取不出來的，那一件剛交掉就取得出來了；有界：下一輪取不到東西時繳交閘門會收工。
-                if(blockedUnique > 0 && RetrievedThisRound > 0)
+                if(freedByHandin)
                 {
                     PluginLog.Information($"[ExpertDeliveryLoop] {blockedUnique} item(s) could not be retrieved this round because a copy of the same unique item was held; this handin may have freed them, so starting another round.");
                     SetPhase(Phase.EnsureBell);
