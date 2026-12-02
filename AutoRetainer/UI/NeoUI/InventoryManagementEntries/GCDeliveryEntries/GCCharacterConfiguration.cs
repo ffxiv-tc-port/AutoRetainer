@@ -12,22 +12,38 @@ public sealed unsafe class GCCharacterConfiguration : InventoryManagemenrBase
 
     public override int DisplayPriority => -10;
 
+    // 表頭陣列只在 Loc.T 的結果換了（換語系）時重建。
+    private string[] Headers = ["~Character", "", ""];
+
+    // ＝FirstOrDefault(p => p.GUID == guid)，不建閉包。
+    private static GCExchangePlan FindPlan(Guid guid)
+    {
+        foreach(var p in C.AdditionalGCExchangePlans)
+        {
+            if(p.GUID == guid) return p;
+        }
+        return null;
+    }
+
     public override void Draw()
     {
         ImGuiEx.TextWrapped(Loc.T("Here you can assign preconfigured exchange lists to your registered characters, as well as select delivery mode."));
         ImGuiEx.SetNextItemFullWidth();
-        ImGuiEx.FilteringInputTextWithHint("##search", Loc.T("Search..."), out var filter);
-        if(ImGuiEx.BeginDefaultTable(["~Character", Loc.T("Plan"), Loc.T("Delivery mode")]))
+        UIUtils.FilteringInputTextWithHint("##search", Loc.T("Search..."), out var filter);
+        var planHeader = Loc.T("Plan");
+        var modeHeader = Loc.T("Delivery mode");
+        if(Headers[1] != planHeader || Headers[2] != modeHeader) Headers = ["~Character", planHeader, modeHeader];
+        if(UIUtils.BeginDefaultTable("##ECommonsDefaultTable", Headers))
         {
             foreach(var characterData in C.OfflineData)
             {
                 if(filter != "" && !characterData.NameWithWorld.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
-                ImGui.PushID(characterData.Identity);
+                ImGui.PushID(UIUtils.GetIdentity(characterData));
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
-                ImGuiEx.TextV(characterData.NameWithWorldCensored);
+                ImGuiEx.TextV(UIUtils.GetNameWithWorldCensored(characterData));
                 ImGui.TableNextColumn();
-                var plan = characterData.ExchangePlan == Guid.Empty ? null : C.AdditionalGCExchangePlans.FirstOrDefault(p => p.GUID == characterData.ExchangePlan);
+                var plan = characterData.ExchangePlan == Guid.Empty ? null : FindPlan(characterData.ExchangePlan);
                 ImGui.SetNextItemWidth(200f);
                 if(ImGui.BeginCombo("##chPlan", plan?.DisplayName ?? Loc.T("Default Plan"), ImGuiComboFlags.HeightLarge))
                 {

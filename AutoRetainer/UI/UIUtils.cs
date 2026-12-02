@@ -498,4 +498,77 @@ internal static class UIUtils
         ImGui.PopID();
         return ret;
     }
+
+    // Censor.Character 每次都組新字串；結果只由名字、伺服器、打碼開關與種子決定。只在繪製執行緒用。
+    private static readonly Dictionary<ulong, (string Name, string World, bool NoNames, string Seed, string Text)> NameWithWorldCensoredTexts = [];
+
+    /// <summary>＝<c>data.NameWithWorldCensored</c>，輸入沒變就重用上次的字串。</summary>
+    public static string GetNameWithWorldCensored(OfflineCharacterData data)
+    {
+        if(NameWithWorldCensoredTexts.TryGetValue(data.CID, out var c) && c.Name == data.Name && c.World == data.World
+            && c.NoNames == C.NoNames && c.Seed == C.CensorSeed)
+        {
+            return c.Text;
+        }
+        var text = data.NameWithWorldCensored;
+        NameWithWorldCensoredTexts[data.CID] = (data.Name, data.World, C.NoNames, C.CensorSeed, text);
+        return text;
+    }
+
+    private static readonly Dictionary<ulong, string> Identities = [];
+
+    /// <summary>＝<c>data.Identity</c>（CID 的十進位字串），每個 CID 只組一次。只在繪製執行緒用。</summary>
+    public static string GetIdentity(OfflineCharacterData data)
+    {
+        if(!Identities.TryGetValue(data.CID, out var id))
+        {
+            id = data.Identity;
+            Identities[data.CID] = id;
+        }
+        return id;
+    }
+
+    private static readonly Dictionary<uint, string> FilterKeys = [];
+
+    /// <summary>＝<see cref="ImGuiEx.FilteringInputTextWithHint"/>（同一個儲存鍵、同樣的輸入框），鍵字串每個 ImGui ID 只組一次。</summary>
+    public static bool FilteringInputTextWithHint(string label, string hint, out string result)
+    {
+        var id = ImGui.GetID(label);
+        if(!FilterKeys.TryGetValue(id, out var key))
+        {
+            key = $"{id}_filter";
+            FilterKeys[id] = key;
+        }
+        ref var value = ref Ref<string>.Get(key);
+        var ret = ImGui.InputTextWithHint(label, hint, ref value, 200, ImGuiInputTextFlags.None);
+        result = value;
+        return ret;
+    }
+
+    private static readonly Dictionary<string, string> StretchColumnNames = [];
+
+    /// <summary>＝<see cref="ImGuiEx.BeginDefaultTable(string, string[], bool, ImGuiTableFlags, bool)"/> 只給 id／headers 的呼叫；
+    /// 開頭 '~' 的欄去掉 '~' 後的名字快取起來，不每幀切字串。headers 由呼叫端快取。</summary>
+    public static bool BeginDefaultTable(string id, string[] headers)
+    {
+        if(!ImGui.BeginTable(id, headers.Length, ImGuiEx.DefaultTableFlags)) return false;
+        foreach(var x in headers)
+        {
+            if(x.StartsWith('~'))
+            {
+                if(!StretchColumnNames.TryGetValue(x, out var name))
+                {
+                    name = x[1..];
+                    StretchColumnNames[x] = name;
+                }
+                ImGui.TableSetupColumn(name, ImGuiTableColumnFlags.WidthStretch);
+            }
+            else
+            {
+                ImGui.TableSetupColumn(x, ImGuiTableColumnFlags.None);
+            }
+        }
+        ImGui.TableHeadersRow();
+        return true;
+    }
 }
