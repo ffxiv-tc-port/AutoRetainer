@@ -133,13 +133,25 @@ internal static unsafe partial class AutoGCHandin
         }
         if(candidates.Count > 0)
         {
+            // 計畫在這次排序期間不會變，取一次；原本每個候選各取一次並各建一個 Where 迭代器與閉包。
+            var plan = Utils.GetGCExchangePlanWithOverrides();
             return candidates
-                .OrderByDescending(x => Utils.GetGCExchangePlanWithOverrides().Items.Where(i => i.Quantity > 0 || i.QuantitySingleTime > 0).Any(i => i.ItemID == x.ItemID))
+                .OrderByDescending(x => IsWantedByPlan(plan, x.ItemID))
                 .ThenByDescending(x => Utils.CountItemsInInventory(x.ItemID, null, Utils.PlayerInvetories))
                 .ThenBy(x => x.Seals)
                 .First();
         }
         return null;
+    }
+
+    /// <summary>＝<c>plan.Items.Where(i => i.Quantity > 0 || i.QuantitySingleTime > 0).Any(i => i.ItemID == itemId)</c>。</summary>
+    private static bool IsWantedByPlan(GCExchangePlan plan, uint itemId)
+    {
+        foreach(var i in plan.Items)
+        {
+            if((i.Quantity > 0 || i.QuantitySingleTime > 0) && i.ItemID == itemId) return true;
+        }
+        return false;
     }
 
     public static List<(uint ItemID, uint Seals)> GetHandinItems()
