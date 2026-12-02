@@ -54,6 +54,14 @@ public sealed unsafe class FCHousingNotifier : IDisposable
     private string StatusBaseline;
     private string LastStatusDiag;
     private readonly Dictionary<string, ulong> StatusAccepted = [];
+    // 上一次登入最後接受的（文字, 公會 ID）：登出時不清。換角後那一格會先出現上一個公會的值，
+    // 同文字、不同公會＝不認，直到那一格換成別的文字一次；代價是兩個公會同一天成立時這條路記不到。
+    private string LoginAcceptedText;
+    private ulong LoginAcceptedFc;
+    private string PrevLoginText;
+    private ulong PrevLoginFc;
+    private bool PrevLoginHeld;
+    private bool PrevLoginReleased;
 
     private FCHousingNotifier()
     {
@@ -86,13 +94,21 @@ public sealed unsafe class FCHousingNotifier : IDisposable
     {
         if(!Player.Available)
         {
+            if(PresentSince != 0 && LoginAcceptedText != null)
+            {
+                PrevLoginText = LoginAcceptedText;
+                PrevLoginFc = LoginAcceptedFc;
+            }
             PresentSince = 0;
             StatusBaseline = null;
+            LoginAcceptedText = null;
             return;
         }
         if(PresentSince == 0)
         {
             PresentSince = now;
+            PrevLoginHeld = false;
+            PrevLoginReleased = false;
             StatusBaseline = ReadStatusFounded() ?? "";
         }
         var changed = ReadProfile();
@@ -204,6 +220,20 @@ public sealed unsafe class FCHousingNotifier : IDisposable
             StatusDiag($"\"{text}\" unchanged since login, may belong to another character's free company; not recorded for {fcId:X16}");
             return false;
         }
+        if(PrevLoginText != null && !PrevLoginReleased)
+        {
+            if(text == PrevLoginText && fcId != PrevLoginFc)
+            {
+                PrevLoginHeld = true;
+                StatusDiag($"\"{text}\" equals the date accepted for {PrevLoginFc:X16} in the previous login; not recorded for {fcId:X16} until the tab shows a different date");
+                return false;
+            }
+            if(PrevLoginHeld && text != PrevLoginText)
+            {
+                PrevLoginReleased = true;
+                StatusDiag($"tab changed from the previous login's \"{PrevLoginText}\" to \"{text}\"; reading {fcId:X16} again");
+            }
+        }
         var m = DatePattern.Match(text);
         if(!m.Success
             || !int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var y)
@@ -215,6 +245,8 @@ public sealed unsafe class FCHousingNotifier : IDisposable
             return false;
         }
         StatusAccepted[text] = fcId;
+        LoginAcceptedText = text;
+        LoginAcceptedFc = fcId;
         var date = new DateTime(y, mo, d);
         // 已有精確時間（公會情報視窗）且只差時區造成的一天內：不覆寫，免得兩個來源互覆。
         if(IsPlausibleFounding(fc.FoundedAt) && Math.Abs((DateTimeOffset.FromUnixTimeSeconds(fc.FoundedAt).ToLocalTime().Date - date).TotalDays) <= 1) return false;
