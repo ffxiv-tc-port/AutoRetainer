@@ -11,22 +11,37 @@ public sealed unsafe class CleanupCharacterConfiguration : InventoryManagemenrBa
 
     public override int DisplayPriority => -20;
 
+    // 表頭陣列只在 Loc.T 的結果換了（換語系）時重建。
+    private string[] Headers = ["~Character", ""];
+
+    // ＝FirstOrDefault(p => p.GUID == guid)，不建閉包。
+    private static InventoryManagementSettings FindPlan(Guid guid)
+    {
+        foreach(var p in C.AdditionalIMSettings)
+        {
+            if(p.GUID == guid) return p;
+        }
+        return null;
+    }
+
     public override void Draw()
     {
         ImGuiEx.TextWrapped(Loc.T("Here you can assign preconfigured inventory cleanup lists to your registered characters."));
         ImGuiEx.SetNextItemFullWidth();
-        ImGuiEx.FilteringInputTextWithHint("##search", Loc.T("Search..."), out var filter);
-        if(ImGuiEx.BeginDefaultTable(["~Character", Loc.T("Plan")]))
+        UIUtils.FilteringInputTextWithHint("##search", Loc.T("Search..."), out var filter);
+        var planHeader = Loc.T("Plan");
+        if(Headers[1] != planHeader) Headers = ["~Character", planHeader];
+        if(UIUtils.BeginDefaultTable("##ECommonsDefaultTable", Headers))
         {
             foreach(var characterData in C.OfflineData)
             {
                 if(filter != "" && !characterData.NameWithWorld.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
-                ImGui.PushID(characterData.Identity);
+                ImGui.PushID(UIUtils.GetIdentity(characterData));
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
-                ImGuiEx.TextV(characterData.NameWithWorldCensored);
+                ImGuiEx.TextV(UIUtils.GetNameWithWorldCensored(characterData));
                 ImGui.TableNextColumn();
-                var plan = characterData.InventoryCleanupPlan == Guid.Empty ? null : C.AdditionalIMSettings.FirstOrDefault(p => p.GUID == characterData.InventoryCleanupPlan);
+                var plan = characterData.InventoryCleanupPlan == Guid.Empty ? null : FindPlan(characterData.InventoryCleanupPlan);
                 ImGui.SetNextItemWidth(200f);
                 if(ImGui.BeginCombo("##chPlan", plan?.DisplayName ?? Loc.T("Default Plan"), ImGuiComboFlags.HeightLarge))
                 {
