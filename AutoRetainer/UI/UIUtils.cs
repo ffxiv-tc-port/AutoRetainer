@@ -499,6 +499,26 @@ internal static class UIUtils
         return ret;
     }
 
+    // 標籤與 ImGuiEx.IconButton(icon) 逐字相同（同一個 ImGui ID、同樣的字），只是不每次重組字串。只在繪製執行緒用。
+    private static readonly Dictionary<FontAwesomeIcon, string> IconButtonLabels = [];
+
+    /// <summary>＝<see cref="ImGuiEx.IconButton(FontAwesomeIcon, string, Vector2, bool)"/> 只給 icon／enabled 的呼叫，零配置。</summary>
+    public static bool IconButton(FontAwesomeIcon icon, bool enabled = true)
+    {
+        if(!IconButtonLabels.TryGetValue(icon, out var label))
+        {
+            var s = icon.ToIconString();
+            label = $"{s}##{s}-ECommonsButton";
+            IconButtonLabels[icon] = label;
+        }
+        ImGui.PushFont(UiBuilder.IconFont);
+        if(!enabled) ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.6f);
+        var result = ImGui.Button(label, default) && enabled;
+        if(!enabled) ImGui.PopStyleVar();
+        ImGui.PopFont();
+        return result;
+    }
+
     // Censor.Character 每次都組新字串；結果只由名字、伺服器、打碼開關與種子決定。只在繪製執行緒用。
     private static readonly Dictionary<ulong, (string Name, string World, bool NoNames, string Seed, string Text)> NameWithWorldCensoredTexts = [];
 

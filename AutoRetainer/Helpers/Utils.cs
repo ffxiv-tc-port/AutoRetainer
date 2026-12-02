@@ -369,12 +369,15 @@ public static unsafe partial class Utils
             {
                 if(!SharedGCExchangeListings.ContainsKey(x.ItemID))
                 {
-                    new TickScheduler(() => plan.Items.Remove(x));
+                    ScheduleRemoveExchangeItem(plan, x);
                 }
                 if(x.Data.ValueNullable != null && x.Data.Value.IsUnique) x.Quantity.ValidateRange(0, 1);
             }
         }
     }
+
+    // 閉包放在獨立方法裡：Validate 每幀都跑，只有真的要移除時才配置。
+    private static void ScheduleRemoveExchangeItem(GCExchangePlan plan, GCExchangeItem item) => new TickScheduler(() => plan.Items.Remove(item));
 
     extension(InventoryManagementSettings plan)
     {
