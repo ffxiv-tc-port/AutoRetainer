@@ -193,7 +193,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
             return;
         }
 
-        var blockedOnly = BlockedOnlyRetainers.TrySkip(name, listTrusted, listItemCount, IsUniqueCopyHeld);
+        var blockedOnly = BlockedOnlyRetainers.TrySkip(name, listTrusted, listItemCount, IsUniqueCopyHeld, RoundBlockedIds);
         if(blockedOnly > 0)
         {
             // 打開也只會再得到同樣的「被擋」，所以照樣算進被擋，下一輪才會回來取。
@@ -313,6 +313,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
 
             case RetainerRetrieve.ResultBlockedUnique:
                 RoundBlockedUnique++;
+                RoundBlockedIds.Add(itemId);
                 BlockedUniqueItems.Add(itemId);
                 goto case RetainerRetrieve.ResultNotPresent;
             case RetainerRetrieve.ResultInCrystals:

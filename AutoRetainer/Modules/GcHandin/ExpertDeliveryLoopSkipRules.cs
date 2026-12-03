@@ -40,6 +40,19 @@ internal static class ExpertDeliveryLoopSkipRules
     internal static bool NeedsVerifyWalk(int retrievedThisRound, int skippedByMemoryThisRound, bool alreadyWalkedThisRound)
         => !alreadyWalkedThisRound && retrievedThisRound == 0 && skippedByMemoryThisRound > 0;
 
+    internal enum AfterRound { Finish, AnotherRound, DeferBlocked }
+
+    /// <summary>一輪繳完之後怎麼走。關掉「留到下一趟」時與原本逐一相同；開著時只在：這一輪名單走完、下一輪只為被擋的珍稀品而跑、
+    /// 背包與兵裝庫沒有還能繳交的、且下一輪最多取得到的件數 ≤ 上限，才回 <see cref="AfterRound.DeferBlocked"/>。
+    /// 被擋的 ID 數 0 而份數 &gt; 0＝計數對不上，照舊再跑一輪。</summary>
+    internal static AfterRound DecideAfterHandinRound(bool noGearLeft, int retrievedThisRound, int blockedCopies, int blockedIds, int retrievableIds, bool deliverableLeft, bool deferEnabled, int deferMaxItems)
+    {
+        if(!noGearLeft) return AfterRound.AnotherRound;
+        if(blockedCopies <= 0 || retrievedThisRound <= 0) return AfterRound.Finish;
+        if(!deferEnabled || deliverableLeft || blockedIds <= 0) return AfterRound.AnotherRound;
+        return Math.Min(retrievableIds, blockedIds) <= deferMaxItems ? AfterRound.DeferBlocked : AfterRound.AnotherRound;
+    }
+
     internal enum Calibration { Inconclusive, Match, Mismatch }
 
     /// <summary>打開僱員那一刻，清單上的件數與實際佔用格數比對。讀不全＝不下結論。</summary>
@@ -81,8 +94,9 @@ internal sealed class ExpertDeliveryBlockedOnlyMemory
         Entries[retainer] = (occupiedSlots, [.. blockedItemIds]);
     }
 
-    /// <summary>回 0＝照開；回 N＞0＝不開，這位僱員有 N 件被擋。清單可信、清單件數等於上次離開時的格數、記下的每一件身上都還有一份，才不開。</summary>
-    internal int TrySkip(string retainer, bool listTrusted, int listItemCount, Func<uint, bool> stillHeld)
+    /// <summary>回 0＝照開；回 N＞0＝不開，這位僱員有 N 件被擋，並把那些 ID 併進 <paramref name="blockedIdsOut"/>。
+    /// 清單可信、清單件數等於上次離開時的格數、記下的每一件身上都還有一份，才不開。</summary>
+    internal int TrySkip(string retainer, bool listTrusted, int listItemCount, Func<uint, bool> stillHeld, ISet<uint> blockedIdsOut = null)
     {
         if(!listTrusted || listItemCount < 0) return 0;
         if(!Entries.TryGetValue(retainer, out var e) || e.OccupiedSlots != listItemCount) return 0;
@@ -91,6 +105,7 @@ internal sealed class ExpertDeliveryBlockedOnlyMemory
             if(!stillHeld(id)) return 0;
         }
         SkippedNamesThisRound.Add(retainer);
+        blockedIdsOut?.UnionWith(e.BlockedItemIds);
         return e.BlockedItemIds.Length;
     }
 }

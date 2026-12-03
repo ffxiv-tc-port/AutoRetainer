@@ -154,6 +154,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
             RetainerIndex = 0;
             RetrievedThisRound = 0;
             RoundBlockedUnique = 0;
+            RoundBlockedIds.Clear();
             RoundEndReason = RoundEnd.NoGearLeft;
             AfterBellOpen = Phase.SelectRetainer;
             SetPhase(Phase.OpenBell);

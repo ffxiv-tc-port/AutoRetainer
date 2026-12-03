@@ -193,6 +193,16 @@ public sealed unsafe class ExpertDeliveryLoop : InventoryManagemenrBase
         }
         ImGuiEx.Text(ImGuiColors.DalamudGrey, reserveText);
 
+        ImGui.Checkbox(Loc.T("Leave the last few duplicate unique items for the next run"), ref C.ExpertDeliveryLoopDeferBlockedTail);
+        ImGuiEx.HelpMarker(Loc.T("You can only hold one copy of a unique item at a time, so when retainers hold several copies of the same one, the loop has to go back to the bell for each copy. With this on, when a round ends and the next round would only be for such blocked copies, and at most the number set below of them could come out, this character finishes instead. The copies stay with the retainers and the next run picks them up along with everything else.\n\nThe number left is written in the chat message when the character finishes. Off: keep going until everything has been taken."));
+        if(C.ExpertDeliveryLoopDeferBlockedTail)
+        {
+            ImGui.Indent();
+            ImGuiEx.SetNextItemWidthScaled(150);
+            ImGui.SliderInt(Loc.T("At most this many could come out next round"), ref C.ExpertDeliveryLoopDeferBlockedTailMaxItems, 0, 20);
+            ImGui.Unindent();
+        }
+
         ImGui.Checkbox(Loc.T("Use the armoury chest as extra room for retrieved gear"), ref C.ExpertDeliveryLoopUseArmoryBuffer);
         ImGuiEx.HelpMarker(Loc.T("Only for characters whose delivery mode is \"Hide Gear Set Items\". When the bags reach the reserve, the deliverable gear this run retrieved from retainers is moved into the armoury chest, and the loop goes back to the same retainer for more. That gear is handed in from the armoury chest along with the rest.\n\nOnly gear retrieved during this run is moved; what was already in your bags is left alone. Gear with materia, a glamour or dye, any spiritbond, or used in a gear set is never moved.\n\nIf the game does not accept the move, the loop turns this off for that character, writes the reason to the log and hands in the usual way."));
         ImGui.Checkbox(Loc.T("Multi mode: put low-level untradable gear in the armoury chest instead of entrusting it"), ref C.ArmoryStowLowGearEnabled);

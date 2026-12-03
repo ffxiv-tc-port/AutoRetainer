@@ -45,6 +45,8 @@ internal static unsafe partial class GCExpertDeliveryLoop
     /// 繳交之間兵裝庫只會變滿，所以一輪搬的件數超過它＝搬過去的東西被彈回來又被重搬。</summary>
     private static int RoundRoomAtFirstStow = -1;
     private static int RoundBlockedUnique;
+    /// <summary>這一輪被擋下的珍稀品 ID（不重複）；與 <see cref="RoundBlockedUnique"/> 同時歸零。</summary>
+    private static readonly HashSet<uint> RoundBlockedIds = [];
     private static int RoundBagBefore;
     private static int RoundArmoryBefore;
 
@@ -62,6 +64,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
         OccupiedAtStowResume = -1;
         RoundStowed = 0;
         RoundBlockedUnique = 0;
+        RoundBlockedIds.Clear();
         RoundRoomAtFirstStow = -1;
         ArmoryBufferEnabledForCharacter = false;
         ArmoryBufferActive = false;
@@ -316,6 +319,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
         var noProgress = bagAfter + armouryAfter >= RoundBagBefore + RoundArmoryBefore;
         RoundStowed = 0;
         RoundBlockedUnique = 0;
+        RoundBlockedIds.Clear();
         RoundRoomAtFirstStow = -1;
         if(noProgress && RoundEndReason == RoundEnd.ReserveReached)
         {

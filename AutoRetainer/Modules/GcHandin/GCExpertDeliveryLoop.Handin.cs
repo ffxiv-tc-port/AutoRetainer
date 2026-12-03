@@ -135,6 +135,26 @@ internal static unsafe partial class GCExpertDeliveryLoop
         FinishWithoutReturning();
     }
 
+    /// <summary>被擋的珍稀品之中，身上那一份已經不在（剛交掉）、下一輪才取得出來的 ID 數。</summary>
+    private static int CountRetrievableBlockedIds()
+    {
+        var n = 0;
+        foreach(var id in RoundBlockedIds)
+        {
+            if(!IsUniqueCopyHeld(id)) n++;
+        }
+        return n;
+    }
+
+    /// <summary>最後幾輪只剩被擋的珍稀品時先收工。走正常完成路徑（回鈴、探險收尾、換下一位角色）；份數寫進收工理由，聊天視窗不另加一行。</summary>
+    private static void DeferBlockedToNextRun(int blockedCopies, int blockedIds, int retrievableIds, string idList)
+    {
+        DeferredBlockedCopies += blockedCopies;
+        DeferredBlockedCharacters++;
+        PluginLog.Information($"[ExpertDeliveryLoop] [DeferBlocked] Round {HandinRounds}: {blockedCopies} item(s) of {blockedIds} unique item ID(s) were blocked by a copy already held; at most {retrievableIds} could come out next round (limit {C.ExpertDeliveryLoopDeferBlockedTailMaxItems}), so they are left with the retainers for the next run instead of another round. ids={idList}");
+        FinishSuccessfully(string.Format(Loc.T("Finished: {0} duplicate unique item(s) were left with the retainers; the next run will pick them up."), blockedCopies));
+    }
+
     /// <summary>回不去鈴邊時照樣算完成 —— 東西已經全部繳完了,停不到定位不該被講成失敗。</summary>
     private static void FinishWithoutReturning()
     {
@@ -148,25 +168,37 @@ internal static unsafe partial class GCExpertDeliveryLoop
         if(ChainFinished)
         {
             PluginLog.Information($"[ExpertDeliveryLoop] Handin round {HandinRounds} finished. Round end reason: {RoundEndReason}.");
-            // EndHandinRoundStats 會把這個計數歸零，先抄下來。
+            // EndHandinRoundStats 會把這兩個計數歸零，先抄下來。
             var blockedUnique = RoundBlockedUnique;
-            var freedByHandin = blockedUnique > 0 && RetrievedThisRound > 0;
-            LogRoundTiming(true, blockedUnique, RoundEndReason != RoundEnd.NoGearLeft || freedByHandin ? "anotherRound" : "finish");
-            if(EndHandinRoundStats()) return;
-            if(RoundEndReason == RoundEnd.NoGearLeft)
+            var blockedIds = RoundBlockedIds.Count;
+            var noGearLeft = RoundEndReason == RoundEnd.NoGearLeft;
+            // 只在可能留到下一趟時才讀背包；選項關著時與原本走的完全相同。
+            var mayDefer = C.ExpertDeliveryLoopDeferBlockedTail && noGearLeft && blockedUnique > 0 && RetrievedThisRound > 0;
+            var retrievableIds = mayDefer ? CountRetrievableBlockedIds() : blockedIds;
+            var deliverableLeft = mayDefer && HasDeliverableGear();
+            var after = ExpertDeliveryLoopSkipRules.DecideAfterHandinRound(noGearLeft, RetrievedThisRound, blockedUnique, blockedIds, retrievableIds, deliverableLeft, C.ExpertDeliveryLoopDeferBlockedTail, C.ExpertDeliveryLoopDeferBlockedTailMaxItems);
+            var deferredIdList = after == ExpertDeliveryLoopSkipRules.AfterRound.DeferBlocked ? string.Join(",", RoundBlockedIds) : null;
+            LogRoundTiming(true, blockedUnique, after switch
             {
-                // 身上已有同一件珍稀品而取不出來的，那一件剛交掉就取得出來了；有界：下一輪取不到東西時繳交閘門會收工。
-                if(freedByHandin)
-                {
-                    PluginLog.Information($"[ExpertDeliveryLoop] {blockedUnique} item(s) could not be retrieved this round because a copy of the same unique item was held; this handin may have freed them, so starting another round.");
+                ExpertDeliveryLoopSkipRules.AfterRound.Finish => "finish",
+                ExpertDeliveryLoopSkipRules.AfterRound.DeferBlocked => "deferBlocked",
+                _ => "anotherRound",
+            });
+            if(EndHandinRoundStats()) return;
+            switch(after)
+            {
+                case ExpertDeliveryLoopSkipRules.AfterRound.AnotherRound:
+                    // 身上已有同一件珍稀品而取不出來的，那一件剛交掉就取得出來了；有界：下一輪取不到東西時繳交閘門會收工。
+                    if(noGearLeft) PluginLog.Information($"[ExpertDeliveryLoop] {blockedUnique} item(s) could not be retrieved this round because a copy of the same unique item was held; this handin may have freed them, so starting another round.");
                     SetPhase(Phase.EnsureBell);
                     return;
-                }
-                FinishSuccessfully(Loc.T("Finished: everything has been delivered."));
-                return;
+                case ExpertDeliveryLoopSkipRules.AfterRound.DeferBlocked:
+                    DeferBlockedToNextRun(blockedUnique, blockedIds, retrievableIds, deferredIdList);
+                    return;
+                default:
+                    FinishSuccessfully(Loc.T("Finished: everything has been delivered."));
+                    return;
             }
-            SetPhase(Phase.EnsureBell);
-            return;
         }
 
         if(TimeInPhase > C.ExpertDeliveryLoopHandinTimeoutMinutes * 60L * 1000L)

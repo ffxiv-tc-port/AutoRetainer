@@ -96,6 +96,8 @@ internal static unsafe partial class GCExpertDeliveryLoop
         VisitsSkippedListEmpty = 0;
         VisitsSkippedBlockedOnly = 0;
         VerifyWalks = 0;
+        DeferredBlockedCopies = 0;
+        DeferredBlockedCharacters = 0;
         StatusText = "";
 
         if(startHere)
@@ -259,12 +261,14 @@ internal static unsafe partial class GCExpertDeliveryLoop
         // 軍票上限中斷不逐次印進聊天視窗，整趟結束時報一次總數：
         // 使用者拿得到同一個事實，但只付一行的代價。
         if(AutoGCHandin.SealCapPauses > 0) summary += " " + string.Format(Loc.T("Seals hit the cap {0} time(s) along the way."), AutoGCHandin.SealCapPauses);
+        // 單角色時收工理由本身已寫了份數；多角色時最後一位的理由不進聊天，總數在這裡補一次。
+        if(MultiCharacterRun && DeferredBlockedCopies > 0) summary += " " + string.Format(Loc.T("Duplicate unique items left with retainers for the next run: {0} on {1} character(s)."), DeferredBlockedCopies, DeferredBlockedCharacters);
         if(VentureCharacters > 0)
         {
             summary += " " + string.Format(Loc.T("Ventures resent: {0}."), VenturesResentTotal);
             PluginLog.Information($"[ExpertDeliveryLoop] Venture refresh over this run: characters={VentureCharacters} resent={VenturesResentTotal} collectedOnly={VenturesCollectedOnlyTotal} skipped={VentureSkippedTotal}.");
         }
-        PluginLog.Information($"[ExpertDeliveryLoop] Retainer visits skipped over this run: alreadyEmptied={VisitsSkippedEmptied} listShowsEmpty={VisitsSkippedListEmpty} blockedOnlyFromMemory={VisitsSkippedBlockedOnly} verifyWalks={VerifyWalks} listCountDistrusted={ListCountDistrusted}.");
+        PluginLog.Information($"[ExpertDeliveryLoop] Retainer visits skipped over this run: alreadyEmptied={VisitsSkippedEmptied} listShowsEmpty={VisitsSkippedListEmpty} blockedOnlyFromMemory={VisitsSkippedBlockedOnly} verifyWalks={VerifyWalks} listCountDistrusted={ListCountDistrusted} deferredBlockedCopies={DeferredBlockedCopies} deferredBlockedCharacters={DeferredBlockedCharacters}.");
         if(stillBusy) summary += " " + Loc.T("The loop has stopped, but work already queued in AutoRetainer will finish on its own.");
         if(success)
         {

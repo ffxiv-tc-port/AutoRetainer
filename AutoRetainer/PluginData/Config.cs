@@ -70,6 +70,12 @@ internal unsafe class Config
     /// <see cref="MultiMinInventorySlots"/>, so the reserve that actually applies is the larger of the two.</summary>
     public int ExpertDeliveryLoopReservedSlots = 5;
 
+    /// <summary>When a round ends and the only reason for another round would be duplicate unique items blocked by a copy
+    /// already held, and at most <see cref="ExpertDeliveryLoopDeferBlockedTailMaxItems"/> of them could come out, finish the
+    /// character instead and leave them for the next run. Off = keep going until everything has been taken.</summary>
+    public bool ExpertDeliveryLoopDeferBlockedTail = true;
+    public int ExpertDeliveryLoopDeferBlockedTailMaxItems = 4;
+
     /// <summary>When the bags reach the reserve, move the deliverable gear this run retrieved into the armoury chest
     /// and keep retrieving. Only for characters whose delivery mode is Hide_Gear_Set_Items.</summary>
     public bool ExpertDeliveryLoopUseArmoryBuffer = false;

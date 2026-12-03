@@ -200,6 +200,9 @@ internal static unsafe partial class GCExpertDeliveryLoop
     private static bool RoundVerifyWalk;
     private static int VisitsSkippedBlockedOnly;
     private static int VerifyWalks;
+    /// <summary>這一趟因「留到下一趟」留在僱員身上的珍稀品份數與角色數。只在 <see cref="Start"/> 歸零。</summary>
+    private static int DeferredBlockedCopies;
+    private static int DeferredBlockedCharacters;
     /// <summary>這一輪為了找鈴送過幾次傳送。第一次之後還沒鈴就重送一次,第二次之後才停。</summary>
     private static int BellTravelsThisRound;
 
