@@ -1,5 +1,7 @@
 ﻿using AutoRetainer.Internal;
 using AutoRetainerAPI.Configuration;
+using Dalamud.Interface.ImGuiNotification;
+using Dalamud.Utility;
 using ECommons.Events;
 
 namespace AutoRetainer.Modules.Multi;
@@ -14,30 +16,13 @@ namespace AutoRetainer.Modules.Multi;
 /// <para>取消：等待中多角色模式被任何來源關掉，或手動換角（<see cref="MultiMode.Relog"/> 手動那一組）。</para>
 /// <para>例外：<see cref="ActiveId"/>、<see cref="ActivePhaseCode"/>、<see cref="TryGetResult"/> 可在任何執行緒讀。</para>
 /// </remarks>
-internal static class MultiModeRoundTrip
+internal static partial class MultiModeRoundTrip
 {
     private enum Phase
     {
         Idle,
         Running,
         Returning,
-    }
-
-    /// <summary>每一趟結束時記下的結果代碼；IPC 原樣交出去，改名＝破壞巨集的契約。</summary>
-    internal static class ResultCode
-    {
-        /// <summary>做完了，人在原角色上（含本來就在），多角色模式已關。</summary>
-        internal const string Returned = "returned";
-        /// <summary>做完了、多角色模式已關，但期限內沒能換回原角色。</summary>
-        internal const string ReturnTimeout = "return_timeout";
-        /// <summary>做完了、多角色模式已關，但原角色已不在角色清單裡。</summary>
-        internal const string ReturnMissing = "return_missing";
-        internal const string CancelledMultiOff = "cancelled_multi_off";
-        internal const string CancelledMultiOn = "cancelled_multi_on";
-        internal const string CancelledRelog = "cancelled_relog";
-        internal const string CancelledUser = "cancelled_user";
-        internal const string CancelledStop = "cancelled_stop";
-        internal const string CancelledIpc = "cancelled_ipc";
     }
 
     /// <summary><see cref="Start"/> 不能開始時的回值；正數是這一趟的編號。</summary>
@@ -67,6 +52,7 @@ internal static class MultiModeRoundTrip
     private static readonly (int Id, string Code)[] results = new (int, string)[KeepResults];
     private static int nextResultSlot;
     private static readonly object ResultLock = new();
+    private static int lastNotifiedTrip;
 
     internal static bool Active => phase != Phase.Idle;
 
@@ -282,7 +268,58 @@ internal static class MultiModeRoundTrip
         }
         SetPhase(Phase.Idle);
         activeId = 0;
+        NotifyAutoEnd(id, resultCode);
         return id;
+    }
+
+    /// <summary>自動結束（<see cref="ClassifyAutoEnd"/>）時發一次遊戲內通知＋語音，遊戲不在前景再加系統匣與工作列；取消類不通知。</summary>
+    private static void NotifyAutoEnd(int id, string resultCode)
+    {
+        var kind = TakeAutoEndNotice(id, resultCode, ref lastNotifiedTrip);
+        if(kind == AutoEndKind.None) return;
+        if(!C.RoundTripNotifyOnAutoEnd)
+        {
+            PluginLog.Debug($"[RoundTrip] 自動結束通知已在設定關閉（{resultCode}，編號 {id}）");
+            return;
+        }
+        var text = kind switch
+        {
+            AutoEndKind.Returned => string.Format(Loc.T("Run once and return finished: back on {0}, Multi Mode is off."), returnLabel),
+            AutoEndKind.ReturnTimeout => string.Format(Loc.T("Run once and return: could not get back to {0} within {1} minutes. Multi Mode is off."), returnLabel, ReturnTimeoutMs / 60000),
+            _ => string.Format(Loc.T("Run once and return: {0} is no longer on the character list, so it could not switch back. Multi Mode is off."), returnLabel),
+        };
+        try
+        {
+            // 不會自己消失：跑完時人多半不在電腦前，回來還要看得到。
+            Svc.NotificationManager.AddNotification(new Notification
+            {
+                Title = "AutoRetainer",
+                Content = text,
+                Type = kind == AutoEndKind.Returned ? NotificationType.Success : NotificationType.Warning,
+                InitialDuration = TimeSpan.MaxValue,
+                ShowIndeterminateIfNoExpiry = false,
+                Minimized = false,
+            });
+        }
+        catch(Exception e)
+        {
+            PluginLog.Warning($"[RoundTrip] 遊戲內通知送不出去：{e.Message}");
+        }
+        TataruPraiseIPC.TrySpeak(TataruPraiseIPC.TextAttention, $"跑一輪就回來自動結束（{resultCode}）");
+        if(!Util.ApplicationIsActivated())
+        {
+            try
+            {
+                // 系統匣要 NotificationMaster（沒裝回 false、不擲）；工作列閃爍是 Dalamud 內建。
+                P.NotificationMasterApi.DisplayTrayNotification("AutoRetainer", text);
+                Util.FlashWindow();
+            }
+            catch(Exception e)
+            {
+                PluginLog.Information($"[RoundTrip] Windows 通知送不出去，略過：{e.Message}");
+            }
+        }
+        PluginLog.Information($"[RoundTrip] 已發自動結束通知（{resultCode}，編號 {id}）");
     }
 
     private static void SetPhase(Phase p)

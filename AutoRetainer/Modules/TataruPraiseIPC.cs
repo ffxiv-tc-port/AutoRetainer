@@ -41,6 +41,15 @@ internal static class TataruPraiseIPC
     /// </summary>
     internal const string CategoryExpertDelivery = "稀有品";
 
+    /// <summary><c>Func&lt;string, bool&gt;</c>：直接念指定的句子（先查語音快取，沒有才即時合成）；只看 TataruPraise 總開關。</summary>
+    internal const string TagSpeak = "TataruPraise.Speak";
+
+    /// <summary>
+    /// 「跑一輪就回來」自動結束時念的句子。
+    /// 🔴 逐字等於 TataruPraise「過場結束」池裡那一句（全形驚嘆號）：快取檔以句子文字為鍵，差一個字就變成即時合成、聽起來不同。
+    /// </summary>
+    internal const string TextAttention = "注意！";
+
     /// <summary>
     /// 請塔塔露誇一句。對方沒裝、關著、或池裡沒東西，這裡都是安靜的 no-op。
     /// </summary>
@@ -70,6 +79,33 @@ internal static class TataruPraiseIPC
         catch(IpcNotReadyError)
         {
             // 對方沒安裝／沒載入。這是完全正常的狀態，刻意不寫 log——沒裝的人每輪都會走到這裡。
+        }
+        catch(Exception e)
+        {
+            PluginLog.Information($"[TataruPraise] 呼叫失敗({reason})：{e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 請塔塔露念指定的句子（不經誇獎池，所以不受 TataruPraise 的情境開關影響）。對方沒裝、關著或正在念別句時是安靜的 no-op。
+    /// </summary>
+    /// <param name="text">要念的句子；TataruPraise 的即時合成要求中文句子帶標點。</param>
+    /// <param name="reason">寫進記錄用的來源描述。</param>
+    internal static void TrySpeak(string text, string reason)
+    {
+        if(!C.TataruPraiseOnCompletion) return;
+
+        try
+        {
+            var accepted = Svc.PluginInterface.GetIpcSubscriber<string, bool>(TagSpeak).InvokeFunc(text);
+            if(accepted)
+                PluginLog.Information($"[TataruPraise] {reason}：Speak(「{text}」) 回傳 {accepted}。");
+            else
+                PluginLog.Debug($"[TataruPraise] {reason}：Speak(「{text}」) 回傳 {accepted}。");
+        }
+        catch(IpcNotReadyError)
+        {
+            // 對方沒安裝／沒載入：正常狀態，不寫 log。
         }
         catch(Exception e)
         {

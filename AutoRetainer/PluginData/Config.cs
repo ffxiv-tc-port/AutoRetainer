@@ -372,6 +372,9 @@ internal unsafe class Config
     /// <see cref="Modules.TataruPraiseIPC.TryPraise"/> 的每一條路徑在對方缺席時都是安靜的 no-op。</summary>
     public bool TataruPraiseOnCompletion = true;
 
+    /// <summary>「跑一輪就回來」自己做完而收尾（換回原角色、或沒能換回）時跳通知；語音另受 <see cref="TataruPraiseOnCompletion"/> 管。缺鍵＝初始值。</summary>
+    public bool RoundTripNotifyOnAutoEnd = true;
+
     public bool UnlockFPS = true;
     public bool UnlockFPSUnlimited = false;
     public bool UnlockFPSChillFrames = false;
