@@ -261,6 +261,7 @@ internal unsafe class AutoRetainerWindow : Window
             }
             if(ImGui.Button(AbortLabel))
             {
+                PostprocessLockWatch.NoteAbortWhileLocked("Abort button");
                 P.TaskManager.Abort();
             }
             if(ImGui.IsItemHovered())

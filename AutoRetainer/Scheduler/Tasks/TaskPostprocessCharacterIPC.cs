@@ -21,6 +21,7 @@ public class TaskPostprocessCharacterIPC
                         {
                             SchedulerMain.CharacterPostprocess = SchedulerMain.CharacterPostprocess.Remove(x);
                             SchedulerMain.CharacterPostProcessLocked = true;
+                            PostprocessLockWatch.OnLocked(x);
                             IPC.FireCharacterPostprocessEvent(x);
                         }, $"Character Postprocess request from {x}");
                     P.TaskManager.Enqueue(() => !SchedulerMain.CharacterPostProcessLocked, $"Character Postprocess task from {x}", new(timeLimitMS: int.MaxValue));

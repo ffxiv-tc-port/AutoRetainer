@@ -1235,5 +1235,6 @@
   "Use the armoury chest as extra room for retrieved gear": "取回的裝備可以暫放到兵裝庫",
   "Only for characters whose delivery mode is \"Hide Gear Set Items\". When the bags reach the reserve, the deliverable gear this run retrieved from retainers is moved into the armoury chest, and the loop goes back to the same retainer for more. That gear is handed in from the armoury chest along with the rest.\n\nOnly gear retrieved during this run is moved; what was already in your bags is left alone. Gear with materia, a glamour or dye, any spiritbond, or used in a gear set is never moved.\n\nIf the game does not accept the move, the loop turns this off for that character, writes the reason to the log and hands in the usual way.": "只在繳交模式為「隱藏套裝中的物品」的角色生效。背包到保留格時，把這一趟從僱員取回的可繳交裝備移到兵裝庫，再回到同一位僱員繼續取；這些裝備會在兵裝庫裡跟其他裝備一起交掉。\n\n只搬這一趟從僱員取回的裝備，背包裡原本就有的不動。鑲了魔晶石、投影或染色過、有精煉度、套裝用到的裝備不搬。\n\n遊戲不接受搬移時，這個角色會關掉這個功能、在紀錄寫下原因，照原本的方式去繳交。",
   "Free slots to keep in each armoury chest category": "兵裝庫每個部位保留的空格",
-  "Stopped: this handin round delivered nothing - the gear is still in the bags, so the loop neither reports success nor starts another round.": "已停止：這一輪繳交一件都沒交出去，裝備還在背包裡，所以不回報完成，也不再跑下一輪。"
+  "Stopped: this handin round delivered nothing - the gear is still in the bags, so the loop neither reports success nor starts another round.": "已停止：這一輪繳交一件都沒交出去，裝備還在背包裡，所以不回報完成，也不再跑下一輪。",
+  "AutoRetainer: {0} was unloaded while AutoRetainer was waiting for its character postprocess; stopped waiting and continuing.": "AutoRetainer：{0} 在 AutoRetainer 等它做角色收尾時被卸載了；已停止等待，繼續往下做。"
 }

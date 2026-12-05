@@ -209,6 +209,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
         StatisticsManager.Init();
         AutoGCHandin.Init();
         IPC.Init();
+        PostprocessLockWatch.Init();
         VoyageMain.Init();
 
         MultiMode.Init();
@@ -641,6 +642,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
         AutomoveManager.Tick();
         WorkshopBellApproach.Tick();
         PostprocessHomeReturn.Tick();
+        PostprocessLockWatch.Tick();
         RetainerBulkOperation.Tick();
         // 僱員開著時每幀都會進來：只要探險 ID，不建整份僱員清單。查到的那一筆名字就等於 name。
         if(Svc.Condition[ConditionFlag.OccupiedSummoningBell] && Utils.TryGetCurrentRetainer(out var name) && GameRetainerManager.TryGetVentureIdByName(name, out var ventureId))
@@ -771,6 +773,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
             Safe(() => ContextMenuManager.Dispose());
             Safe(() => EzIpcFailureLog.Disable());
             Safe(() => Services.Lifestream.LifestreamHousePath.Dispose());
+            Safe(() => PostprocessLockWatch.Dispose());
             PunishLibMain.Dispose();
             ECommonsMain.Dispose();
         }

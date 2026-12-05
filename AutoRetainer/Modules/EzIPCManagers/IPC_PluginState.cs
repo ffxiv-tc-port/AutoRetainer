@@ -65,7 +65,11 @@ public class IPC_PluginState
     [EzIPC]
     public void AbortAllTasks()
     {
-        IpcFrameworkGate.Run(nameof(AbortAllTasks), P.TaskManager.Abort);
+        IpcFrameworkGate.Run(nameof(AbortAllTasks), () =>
+        {
+            PostprocessLockWatch.NoteAbortWhileLocked("IPC AbortAllTasks");
+            P.TaskManager.Abort();
+        });
     }
 
     [EzIPC]

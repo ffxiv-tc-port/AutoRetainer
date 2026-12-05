@@ -137,6 +137,7 @@ internal class MultiModeOverlay : Window
                     }
                     if(ImGui.IsItemClicked(ImGuiMouseButton.Right))
                     {
+                        PostprocessLockWatch.NoteAbortWhileLocked("busy overlay right click");
                         P.TaskManager.Abort();
                     }
                     ImGui.SetTooltip(Loc.T("AutoRetainer is processing tasks. \nLeft click - open AutoRetainer. \nRight click - abort."));
