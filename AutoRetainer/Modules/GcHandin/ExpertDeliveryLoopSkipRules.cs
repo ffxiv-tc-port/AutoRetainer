@@ -53,6 +53,11 @@ internal static class ExpertDeliveryLoopSkipRules
         return Math.Min(retrievableIds, blockedIds) <= deferMaxItems ? AfterRound.DeferBlocked : AfterRound.AnotherRound;
     }
 
+    /// <summary>一輪繳交之後要不要因為「一件都沒交出去」而停下。件數是可繳交裝備的總數（背包＋循環放進兵裝庫還在的），-1＝有容器讀不到。
+    /// 契約：與兵裝庫緩衝開不開、這一輪怎麼結束（保留格／名單走完）都無關；任一端不知道就不停（不把讀不到當 0）。</summary>
+    internal static bool ShouldStopForNoYield(int deliverableBefore, int deliverableAfter)
+        => deliverableBefore >= 0 && deliverableAfter >= 0 && deliverableAfter >= deliverableBefore;
+
     internal enum Calibration { Inconclusive, Match, Mismatch }
 
     /// <summary>打開僱員那一刻，清單上的件數與實際佔用格數比對。讀不全＝不下結論。</summary>

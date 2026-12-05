@@ -301,32 +301,64 @@ internal static unsafe partial class GCExpertDeliveryLoop
     /// <summary>繳交閘門：背包裡有可交的，或循環放進兵裝庫的還在。所有「還有沒有東西可交」都走這裡。</summary>
     private static bool HasDeliverableGear() => HasDeliverableGearInBags() || LoopStowedRemaining() > 0;
 
+    /// <summary>無進展判斷用的可繳交總件數：背包＋（緩衝開著時）循環放進兵裝庫還在的。任一個要數的容器讀不到＝-1。</summary>
+    private static int CountDeliverableForYield()
+    {
+        var im = Data.GetIMSettings();
+        var n = 0;
+        foreach(var type in Utils.PlayerInvetories)
+        {
+            var inv = RetainerRetrieve.TryGetReadableContainer(type);
+            if(inv == null) return -1;
+            for(var i = 0; i < inv->Size; i++)
+            {
+                var item = inv->GetInventorySlot(i);
+                if(item != null && IsDeliverableGear(item->ItemId, im)) n++;
+            }
+        }
+        if(!ArmoryBufferEnabledForCharacter || LoopStowed.Count == 0) return n;
+        foreach(var g in LoopStowed.GroupBy(x => (x.Dst, x.ItemId)))
+        {
+            var present = ArmoryStow.CountIn(g.Key.Dst, g.Key.ItemId);
+            if(present < 0) return -1;
+            n += Math.Min(g.Count(), present);
+        }
+        return n;
+    }
+
+    private static int RoundDeliverableBefore = -1;
+
     private static void BeginHandinRoundStats()
     {
+        RoundDeliverableBefore = CountDeliverableForYield();
         if(!ArmoryBufferEnabledForCharacter) return;
         RoundBagBefore = CountDeliverableInBags();
         RoundArmoryBefore = LoopStowedRemaining();
     }
 
-    /// <summary>D5 與無進展停止。回 true＝已停下。</summary>
+    /// <summary>D5 與無進展停止。回 true＝已停下。無進展停止不看兵裝庫緩衝開不開、也不看這一輪怎麼結束。</summary>
     private static bool EndHandinRoundStats()
     {
-        if(!ArmoryBufferEnabledForCharacter) return false;
-        var bagAfter = CountDeliverableInBags();
-        var armouryAfter = LoopStowedRemaining();
-        var armouryStuck = RoundArmoryBefore > 0 && armouryAfter >= RoundArmoryBefore;
-        PluginLog.Information($"[ExpertDeliveryLoop] [ArmoryBuffer] Round {HandinRounds}: retrievedToBags={RetrievedThisRound} movedToArmoury={RoundStowed} blockedUnique={RoundBlockedUnique} handedInFromBags={RoundBagBefore - bagAfter} handedInFromArmoury={RoundArmoryBefore - armouryAfter} armouryLeft={armouryAfter} bagDeliverableLeft={bagAfter} bufferActive={ArmoryBufferActive} roundEnd={RoundEndReason}{(armouryStuck ? " - none of the gear in the armoury was handed in; the supply list may not include armoury items for this delivery mode" : "")}");
-        var noProgress = bagAfter + armouryAfter >= RoundBagBefore + RoundArmoryBefore;
-        RoundStowed = 0;
-        RoundBlockedUnique = 0;
-        RoundBlockedIds.Clear();
-        RoundRoomAtFirstStow = -1;
-        if(noProgress && RoundEndReason == RoundEnd.ReserveReached)
+        var before = RoundDeliverableBefore;
+        var after = CountDeliverableForYield();
+        RoundDeliverableBefore = -1;
+        if(ArmoryBufferEnabledForCharacter)
         {
-            Stop(Loc.T("Stopped: this handin round delivered nothing - neither from the bags nor from the gear this loop put in the armoury chest - so another round would do the same."));
-            return true;
+            var bagAfter = CountDeliverableInBags();
+            var armouryAfter = LoopStowedRemaining();
+            var armouryStuck = RoundArmoryBefore > 0 && armouryAfter >= RoundArmoryBefore;
+            PluginLog.Information($"[ExpertDeliveryLoop] [ArmoryBuffer] Round {HandinRounds}: retrievedToBags={RetrievedThisRound} movedToArmoury={RoundStowed} blockedUnique={RoundBlockedUnique} handedInFromBags={RoundBagBefore - bagAfter} handedInFromArmoury={RoundArmoryBefore - armouryAfter} armouryLeft={armouryAfter} bagDeliverableLeft={bagAfter} bufferActive={ArmoryBufferActive} roundEnd={RoundEndReason}{(armouryStuck ? " - none of the gear in the armoury was handed in; the supply list may not include armoury items for this delivery mode" : "")}");
+            RoundStowed = 0;
+            RoundBlockedUnique = 0;
+            RoundBlockedIds.Clear();
+            RoundRoomAtFirstStow = -1;
         }
-        return false;
+        PluginLog.Information($"[ExpertDeliveryLoop] Round {HandinRounds} yield: deliverable before={before} after={after} (-1 = a container could not be read; not used to stop) roundEnd={RoundEndReason} armouryBuffer={ArmoryBufferEnabledForCharacter}");
+        if(!ExpertDeliveryLoopSkipRules.ShouldStopForNoYield(before, after)) return false;
+        Stop(ArmoryBufferEnabledForCharacter
+            ? Loc.T("Stopped: this handin round delivered nothing - neither from the bags nor from the gear this loop put in the armoury chest - so another round would do the same.")
+            : Loc.T("Stopped: this handin round delivered nothing - the gear is still in the bags, so the loop neither reports success nor starts another round."));
+        return true;
     }
 
     private static void LogArmoryLeftover()
