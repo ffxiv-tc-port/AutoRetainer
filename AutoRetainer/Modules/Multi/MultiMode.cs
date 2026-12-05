@@ -178,6 +178,7 @@ internal static unsafe partial class MultiMode
     {
         ProperOnLogin.RegisterInteractable(delegate
         {
+            TaskChangeCharacter.NoteLoginDone();
             if(Data != null)
             {
                 C.LastLoggedInChara = Data.CID;
