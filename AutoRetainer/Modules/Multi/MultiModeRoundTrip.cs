@@ -21,6 +21,7 @@ internal static partial class MultiModeRoundTrip
     private enum Phase
     {
         Idle,
+        WaitingLifestream,
         Running,
         Returning,
     }
@@ -33,6 +34,7 @@ internal static partial class MultiModeRoundTrip
     private const long IdleConfirmMs = 3000;
     private const long ReturnTimeoutMs = 5 * 60 * 1000;
     private const long RelogRetryMs = 5000;
+    private const long LifestreamRecheckMs = 1000;
     private const int KeepResults = 8;
 
     private static Phase phase = Phase.Idle;
@@ -44,6 +46,10 @@ internal static partial class MultiModeRoundTrip
     private static bool relogQueued;
     private static long nextRelogAttempt;
     private static long returnDeadline;
+    private static long waitStartedAt;
+    private static long nextWaitCheck;
+    private static string pendingSource;
+    private static MultiModeChangeCause pendingCause;
 
     // 起點隨機：插件重載後編號不會撞到重載前的舊編號（呼叫端拿舊編號查只會得到「不知道」）。
     private static int lastId = Random.Shared.Next(1, 1 << 30);
@@ -59,7 +65,7 @@ internal static partial class MultiModeRoundTrip
     /// <summary>進行中那一趟的編號；沒有進行中＝0。任何執行緒可讀。</summary>
     internal static int ActiveId => activeId;
 
-    /// <summary>沒有進行中＝空字串；"running"＝多角色模式在處理；"returning"＝已關多角色、正在換回原角色。任何執行緒可讀。</summary>
+    /// <summary>沒有進行中＝空字串；"running"＝多角色模式在處理（含開始前等 Lifestream 結束）；"returning"＝已關多角色、正在換回原角色。任何執行緒可讀。</summary>
     internal static string ActivePhaseCode => activePhaseCode;
 
     /// <summary>進行中時主視窗按鈕的文字（含要回去的角色，已套用隱藏名字設定）。</summary>
@@ -108,13 +114,32 @@ internal static partial class MultiModeRoundTrip
         activeButtonLabel = string.Format(Loc.T("Back to {0} when done (click to cancel)"), returnLabel) + "###RoundTrip";
         lastId = lastId >= int.MaxValue - 1 ? 1 : lastId + 1;
         activeId = lastId;
+        // 兩邊同時移動角色會互搶（換角登出逾時、Lifestream 移動失敗）：先等它跑完。
+        if(Utils.LifestreamIsBusy())
+        {
+            var now = Environment.TickCount64;
+            pendingSource = source;
+            pendingCause = cause;
+            waitStartedAt = now;
+            nextWaitCheck = now + LifestreamRecheckMs;
+            SetPhase(Phase.WaitingLifestream);
+            PluginLog.Information($"[RoundTrip] Lifestream 正在忙，等它結束再開始（最多 {LifestreamWaitMaxMs / 1000} 秒；{source}，編號 {lastId}）");
+            Svc.Chat.Print(string.Format(Loc.T("Run once and return: Lifestream is busy, waiting for it to finish before starting (up to {0} seconds)."), LifestreamWaitMaxMs / 1000));
+            return lastId;
+        }
+        BeginRunning(source, cause, 0);
+        return lastId;
+    }
+
+    private static void BeginRunning(string source, MultiModeChangeCause cause, long waitedMs)
+    {
         SetPhase(Phase.Running);
         idleSince = 0;
         nothingToDoThisFrame = false;
-        PluginLog.Information($"[RoundTrip] 開始：多角色模式處理完到期的僱員與航行器後，關閉多角色模式並換回 {returnLabel}（{source}，編號 {lastId}）");
+        var waited = waitedMs > 0 ? $"，先等了 Lifestream {waitedMs}ms" : "";
+        PluginLog.Information($"[RoundTrip] 開始：多角色模式處理完到期的僱員與航行器後，關閉多角色模式並換回 {returnLabel}（{source}，編號 {activeId}{waited}）");
         MultiMode.SetEnabled(true, source, cause);
         MultiMode.OnMultiModeEnabled();
-        return lastId;
     }
 
     /// <param name="stoppedByAutoRetainer">只有 <see cref="TickRunning"/> 會給：多角色模式是 AutoRetainer 自己停下的（要通知）；<paramref name="stopSource"/> 是當時 <c>SetEnabled</c> 的來源字串。</param>
@@ -164,6 +189,31 @@ internal static partial class MultiModeRoundTrip
         nothingToDoThisFrame = false;
         if(phase == Phase.Running) TickRunning(nothingToDo);
         else if(phase == Phase.Returning) TickReturning();
+        else if(phase == Phase.WaitingLifestream) TickWaitingLifestream();
+    }
+
+    private static void TickWaitingLifestream()
+    {
+        // 等的期間多角色模式被別人打開：和開始前就開著一樣，不接手。
+        if(MultiMode.Enabled)
+        {
+            Cancel("等 Lifestream 期間多角色模式被開啟", ResultCode.CancelledMultiOn);
+            return;
+        }
+        var now = Environment.TickCount64;
+        if(now < nextWaitCheck) return;
+        nextWaitCheck = now + LifestreamRecheckMs;
+        var waited = now - waitStartedAt;
+        switch(DecideStartWait(Utils.LifestreamIsBusy(), waited))
+        {
+            case StartWait.Wait:
+                return;
+            case StartWait.GoAfterTimeout:
+                PluginLog.Information($"[RoundTrip] 等了 {waited}ms Lifestream 仍在忙，照樣開始（編號 {activeId}）");
+                Svc.Chat.Print(string.Format(Loc.T("Run once and return: Lifestream was still busy after {0} seconds, starting anyway."), LifestreamWaitMaxMs / 1000));
+                break;
+        }
+        BeginRunning(pendingSource, pendingCause, waited);
     }
 
     private static void TickRunning(bool nothingToDo)
@@ -345,7 +395,7 @@ internal static partial class MultiModeRoundTrip
         phase = p;
         activePhaseCode = p switch
         {
-            Phase.Running => "running",
+            Phase.Running or Phase.WaitingLifestream => "running",
             Phase.Returning => "returning",
             _ => "",
         };

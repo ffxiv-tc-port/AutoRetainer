@@ -76,6 +76,21 @@ internal static partial class MultiModeRoundTrip
         _ => SelfStopReason.Unknown,
     };
 
+    /// <summary>開始前等 Lifestream 的上限；到了照樣開始。</summary>
+    internal const long LifestreamWaitMaxMs = 60_000;
+
+    /// <summary>開始前 Lifestream 忙時的三種決定。</summary>
+    internal enum StartWait
+    {
+        Go,
+        Wait,
+        GoAfterTimeout,
+    }
+
+    /// <param name="waitedMs">從按下開始到現在已經等了多久。</param>
+    internal static StartWait DecideStartWait(bool lifestreamBusy, long waitedMs)
+        => !lifestreamBusy ? StartWait.Go : waitedMs >= LifestreamWaitMaxMs ? StartWait.GoAfterTimeout : StartWait.Wait;
+
     /// <summary>
     /// 要不要為這一趟發通知；放行時把 <paramref name="lastNotifiedTrip"/> 記成這一趟，同一趟第二次一律回 <see cref="AutoEndKind.None"/>。
     /// 編號 ≤0（沒有進行中的一趟）不放行。
