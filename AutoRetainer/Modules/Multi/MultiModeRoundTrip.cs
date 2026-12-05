@@ -3,6 +3,7 @@ using AutoRetainerAPI.Configuration;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Utility;
 using ECommons.Events;
+using ECommons.EzSharedDataManager;
 
 namespace AutoRetainer.Modules.Multi;
 
@@ -11,7 +12,8 @@ namespace AutoRetainer.Modules.Multi;
 /// 關閉多角色模式並換回那個角色。
 /// </summary>
 /// <remarks>
-/// <para>只在框架執行緒上讀寫（主視窗按鈕、<see cref="MultiMode.Tick"/>、<see cref="Tick"/>、手動換角、IPC 經閘門）；狀態只在記憶體，插件重載即忘。</para>
+/// <para>只在框架執行緒上讀寫（主視窗按鈕、<see cref="MultiMode.Tick"/>、<see cref="Tick"/>、手動換角、IPC 經閘門）。
+/// 插件更新／重載時把要回去的角色、編號、階段寫進行程級共享資料，下一個實例接續同一趟（同一個編號）；其他載入原因不接續。</para>
 /// <para>「做完」＝<see cref="MultiMode.Tick"/> 走到「目前角色做完、也沒有下一個角色可換」的分支，連續 <see cref="IdleConfirmMs"/> 每幀都如此。</para>
 /// <para>取消：等待中多角色模式被任何來源關掉，或手動換角（<see cref="MultiMode.Relog"/> 手動那一組）。</para>
 /// <para>例外：<see cref="ActiveId"/>、<see cref="ActivePhaseCode"/>、<see cref="TryGetResult"/> 可在任何執行緒讀。</para>
@@ -61,6 +63,101 @@ internal static partial class MultiModeRoundTrip
     private static int lastNotifiedTrip;
 
     internal static bool Active => phase != Phase.Idle;
+
+    private const string ReloadRecordKey = "AutoRetainer.RoundTripOnUnload";
+    private static long[] reloadRecord;
+
+    /// <summary><see cref="MultiMode.ReadReloadRecord"/> 呼叫（Load 內、框架執行緒）。紀錄讀完就清；任何失敗都只記一行、不接續、不擲出（擲出＝Load 後半段不跑）。</summary>
+    internal static void ReadReloadRecord(PluginLoadReason reason)
+    {
+        try
+        {
+            EzSharedData.TryGet(ReloadRecordKey, out reloadRecord, CreationMode.CreateAndKeep, new long[ReloadRecordLength]);
+            var valid = TryDecodeReloadRecord(reloadRecord, out var cid, out var id, out var ph, out var cause);
+            if(reloadRecord != null) Array.Clear(reloadRecord);
+            if(!valid) return;
+            if(!ShouldResumeAfterLoad(reason is PluginLoadReason.Update or PluginLoadReason.Reload, valid))
+            {
+                PluginLog.Information($"[RoundTrip] 上一次卸載時「跑一輪就回來」在進行中（編號 {id}），但這次載入原因是 {reason}，不接續。");
+                return;
+            }
+            ResumeFromRecord(cid, id, ph, cause);
+        }
+        catch(Exception e)
+        {
+            reloadRecord = null;
+            SetPhase(Phase.Idle);
+            activeId = 0;
+            PluginLog.Information($"[RoundTrip] 讀不到「跑一輪就回來」的重載紀錄，這次不接續：{e.Message}");
+        }
+    }
+
+    private static void ResumeFromRecord(ulong cid, int id, int ph, int cause)
+    {
+        returnCid = cid;
+        returnLabel = DescribeReturnCharacter(cid);
+        activeButtonLabel = string.Format(Loc.T("Back to {0} when done (click to cancel)"), returnLabel) + "###RoundTrip";
+        if(lastId == id) lastId = id >= int.MaxValue - 1 ? 1 : id + 1;
+        activeId = id;
+        idleSince = 0;
+        nothingToDoThisFrame = false;
+        relogQueued = false;
+        nextRelogAttempt = 0;
+        var now = Environment.TickCount64;
+        switch(ph)
+        {
+            case ReloadPhaseWaitingLifestream:
+                pendingSource = "跑一輪就回來（重載後接續）";
+                pendingCause = (MultiModeChangeCause)cause;
+                waitStartedAt = now;
+                nextWaitCheck = now;
+                SetPhase(Phase.WaitingLifestream);
+                break;
+            case ReloadPhaseRunning:
+                SetPhase(Phase.Running);
+                break;
+            default:
+                returnDeadline = now + ReturnTimeoutMs;
+                SetPhase(Phase.Returning);
+                break;
+        }
+        PluginLog.Information($"[RoundTrip] 重載前的那一趟接續（編號 {id}，階段 {activePhaseCode}，要回去的角色 {returnLabel}）；多角色模式照重載前的狀態恢復。");
+        Svc.Chat.Print(string.Format(Loc.T("Run once and return: continuing after AutoRetainer was reloaded (back to {0} when done)."), returnLabel));
+    }
+
+    // Load 期間設定或角色清單讀不到也不能擲出；回 ? 只影響顯示，換回時仍以 CID 查。
+    private static string DescribeReturnCharacter(ulong cid)
+    {
+        try
+        {
+            var data = OfflineDataManager.FindOfflineData(cid);
+            return data == null ? "?" : Censor.Character(data.Name, data.World);
+        }
+        catch
+        {
+            return "?";
+        }
+    }
+
+    /// <summary><see cref="MultiMode.WriteReloadRecord"/> 呼叫（Dispose 最前面）：進行中就記下，否則清空。</summary>
+    internal static void WriteReloadRecord()
+    {
+        if(reloadRecord == null || reloadRecord.Length < ReloadRecordLength) return;
+        var ph = phase switch
+        {
+            Phase.WaitingLifestream => ReloadPhaseWaitingLifestream,
+            Phase.Running => ReloadPhaseRunning,
+            Phase.Returning => ReloadPhaseReturning,
+            _ => ReloadPhaseNone,
+        };
+        if(ph == ReloadPhaseNone || activeId <= 0)
+        {
+            Array.Clear(reloadRecord);
+            return;
+        }
+        EncodeReloadRecord(reloadRecord, returnCid, activeId, ph, (int)pendingCause);
+        PluginLog.Information($"[RoundTrip] 卸載時「跑一輪就回來」在進行中（編號 {activeId}，階段 {activePhaseCode}），已記下；更新或重載後接續。");
+    }
 
     /// <summary>進行中那一趟的編號；沒有進行中＝0。任何執行緒可讀。</summary>
     internal static int ActiveId => activeId;
@@ -220,6 +317,7 @@ internal static partial class MultiModeRoundTrip
     {
         if(!MultiMode.Enabled)
         {
+            if(!TreatMultiOffAsCancel(false, MultiMode.RestoreAfterReloadPending)) return;
             // 在發現被關的這一幀就判來源：之後再有人開關一次，最後一筆就不是這次的關閉了。
             var known = MultiMode.TryGetLastChangeDetail(out var lastEnabled, out var cause, out var source);
             var selfStop = known && IsAutoRetainerSelfStop(lastEnabled, cause == MultiModeChangeCause.AutoRetainer, source);

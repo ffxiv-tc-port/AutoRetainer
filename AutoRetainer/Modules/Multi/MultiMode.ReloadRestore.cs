@@ -28,12 +28,16 @@ internal static unsafe partial class MultiMode
     /// </summary>
     internal static bool HoldsOtherAutomationForPanelResume => resumeAtPanel && restoreAfterReloadPending;
 
+    /// <summary>重載後多角色模式還在等恢復（<see cref="MultiModeRoundTrip"/> 接續中的那一趟讀它：等恢復期間多角色模式關著不算被關掉）。只在框架執行緒讀。</summary>
+    internal static bool RestoreAfterReloadPending => restoreAfterReloadPending;
+
     /// <summary>在 Load 裡呼叫一次：讀取上一個實例留下的紀錄，只有更新／重載才排定恢復。</summary>
     internal static void ReadReloadRecord()
     {
         // 三筆都在這裡讀完就清，不管要不要恢復：沒清的話，下一次載入會讀到兩次重載以前的值。
         var schedulerAtUnload = ReadAndClearRecord(SchedulerRecordKey, ref schedulerRecord, SchedulerRecordNone, "僱員排程");
         var voyageAtUnload = ReadAndClearRecord(VoyageRecordKey, ref voyageRecord, VoyageRecordNone, "遠航探索排程");
+        MultiModeRoundTrip.ReadReloadRecord(Svc.PluginInterface.Reason);
         try
         {
             EzSharedData.TryGet(ReloadRecordKey, out reloadRecord, CreationMode.CreateAndKeep, [false]);
@@ -139,6 +143,7 @@ internal static unsafe partial class MultiMode
     {
         var scheduler = WriteSchedulerRecord();
         var voyage = WriteVoyageRecord();
+        MultiModeRoundTrip.WriteReloadRecord();
         if(reloadRecord == null || reloadRecord.Length == 0) return;
         bool on;
         lock(EnabledLock) on = enabled || restoreAfterReloadPending;

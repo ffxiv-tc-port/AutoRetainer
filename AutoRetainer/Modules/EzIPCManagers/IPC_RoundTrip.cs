@@ -45,7 +45,8 @@ public class IPC_RoundTrip
     public string ActivePhase() => MultiModeRoundTrip.ActivePhaseCode;
 
     /// <summary>
-    /// 編號 <paramref name="id"/> 那一趟怎麼結束的。空字串＝還在跑，或不認得這個編號（插件重載前的、或已被後面八趟擠掉）。
+    /// 編號 <paramref name="id"/> 那一趟怎麼結束的。空字串＝還在跑，或不認得這個編號（插件重載前已結束的、或已被後面八趟擠掉）。
+    /// 重載時還在進行的那一趟，更新／重載後以同一個編號接續，結束後照樣查得到。
     /// 其餘：returned（人在原角色、多角色已關）、return_timeout／return_missing（做完了但沒換回）、
     /// cancelled_multi_off／cancelled_multi_on／cancelled_relog／cancelled_user／cancelled_stop／cancelled_ipc。
     /// </summary>

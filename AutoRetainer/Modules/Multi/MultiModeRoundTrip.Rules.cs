@@ -102,4 +102,46 @@ internal static partial class MultiModeRoundTrip
         if(kind != AutoEndKind.None) lastNotifiedTrip = tripId;
         return kind;
     }
+
+    /// <summary>重載紀錄（行程級共享資料，<c>long[ReloadRecordLength]</c>）：[0]＝要回去的角色 CID（ulong 原樣轉 long）、[1]＝這一趟的編號、
+    /// [2]＝階段（ReloadPhase*）、[3]＝開始的來源種類（MultiModeChangeCause 的整數值，等 Lifestream 那一段開始時用）。全 0＝沒有紀錄。
+    /// 只用 BCL 型別：新版插件在新的 AssemblyLoadContext，插件自己的型別轉不回來。</summary>
+    internal const int ReloadRecordLength = 4;
+    internal const int ReloadPhaseNone = 0;
+    internal const int ReloadPhaseWaitingLifestream = 1;
+    internal const int ReloadPhaseRunning = 2;
+    internal const int ReloadPhaseReturning = 3;
+
+    internal static void EncodeReloadRecord(long[] record, ulong cid, int tripId, int phase, int cause)
+    {
+        if(record == null || record.Length < ReloadRecordLength) return;
+        record[0] = unchecked((long)cid);
+        record[1] = tripId;
+        record[2] = phase;
+        record[3] = cause;
+    }
+
+    /// <summary>格式不對（長度、CID 0、編號 ≤0 或超出 int、階段不認得）一律回 false＝不接續。</summary>
+    internal static bool TryDecodeReloadRecord(long[] record, out ulong cid, out int tripId, out int phase, out int cause)
+    {
+        cid = 0;
+        tripId = 0;
+        phase = ReloadPhaseNone;
+        cause = 0;
+        if(record == null || record.Length < ReloadRecordLength) return false;
+        if(record[0] == 0 || record[1] <= 0 || record[1] > int.MaxValue) return false;
+        if(record[2] is not (ReloadPhaseWaitingLifestream or ReloadPhaseRunning or ReloadPhaseReturning)) return false;
+        if(record[3] < int.MinValue || record[3] > int.MaxValue) return false;
+        cid = unchecked((ulong)record[0]);
+        tripId = (int)record[1];
+        phase = (int)record[2];
+        cause = (int)record[3];
+        return true;
+    }
+
+    /// <summary>載入時要不要接續上一個實例那一趟：只認更新與重載（與多角色模式的恢復同一個條件），而且紀錄格式正確。</summary>
+    internal static bool ShouldResumeAfterLoad(bool updateOrReload, bool recordValid) => updateOrReload && recordValid;
+
+    /// <summary>跑一輪進行中、多角色模式關著：重載後多角色模式還在等恢復＝先等，不當成被關掉。</summary>
+    internal static bool TreatMultiOffAsCancel(bool multiModeEnabled, bool multiModeRestorePending) => !multiModeEnabled && !multiModeRestorePending;
 }
