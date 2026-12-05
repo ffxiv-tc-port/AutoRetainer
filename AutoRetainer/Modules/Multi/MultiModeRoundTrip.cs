@@ -61,6 +61,7 @@ internal static partial class MultiModeRoundTrip
     private static int nextResultSlot;
     private static readonly object ResultLock = new();
     private static int lastNotifiedTrip;
+    private static IActiveNotification lastAutoEndNotice;
 
     internal static bool Active => phase != Phase.Idle;
 
@@ -443,8 +444,18 @@ internal static partial class MultiModeRoundTrip
         };
         try
         {
+            // 永不過期的通知只留最新一張：每一趟疊一張的話，回來時畫面上是一整排。
+            lastAutoEndNotice?.DismissNow();
+        }
+        catch(Exception e)
+        {
+            PluginLog.Information($"[RoundTrip] 上一張自動結束通知關不掉，略過：{e.Message}");
+        }
+        lastAutoEndNotice = null;
+        try
+        {
             // 不會自己消失：跑完時人多半不在電腦前，回來還要看得到。
-            Svc.NotificationManager.AddNotification(new Notification
+            lastAutoEndNotice = Svc.NotificationManager.AddNotification(new Notification
             {
                 Title = "AutoRetainer",
                 Content = text,
