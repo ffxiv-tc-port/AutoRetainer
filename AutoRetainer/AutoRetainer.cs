@@ -595,6 +595,8 @@ public unsafe class AutoRetainer : IDalamudPlugin
     /// </remarks>
     private void DialogGuardsTick(object _) => DialogGuards.Tick();
 
+    private readonly TradeDeclineGate TradeGate = new();
+
     private void Tick(object _)
     {
         // DialogGuards.Tick() 刻意不在這裡:它在 Load() 最前面獨立訂閱(DialogGuardsTick),所以下面每一個模組 Tick
@@ -709,15 +711,26 @@ public unsafe class AutoRetainer : IDalamudPlugin
                 }
             }
         }
-        // 先看有沒有交易視窗（幾乎永遠沒有）再問忙不忙：問忙不忙要走一次 Lifestream IPC。
-        if(TryGetAddonByName<AtkUnitBase>("Trade", out var trade) && Utils.IsBusy)
+        // 先看有沒有交易視窗（幾乎永遠沒有）再問忙不忙：問 Lifestream 忙不忙要走一次 IPC。
+        // Lifestream 忙碌期間 Trade 歸它拒絕（它也按、守衛互不相通），所以這裡只看自己的忙碌，不用 Utils.IsBusy。
+        if(TryGetAddonByName<AtkUnitBase>("Trade", out var trade))
         {
+            var verdict = TradeGate.Evaluate((nint)trade, IsAddonReady(trade), P.TaskManager.IsBusy || AutoGCHandin.Operation, Utils.LifestreamIsBusy, out var firstYield);
+            if(verdict == TradeDeclineGate.Verdict.YieldToLifestream)
+            {
+                if(firstYield) PluginLog.Information("[Trade] Lifestream 忙碌中，交易交給 Lifestream 拒絕");
+            }
             // 🔴 同一扇 Trade 只拒絕一次(窗消失後下一扇才會再被拒絕):拒絕之後 Trade「正在關閉中」的那幾幀
             //    GetAddonByName 仍拿得到實例,再送就是攔不到的原生 AccessViolation。
-            if(DialogGuards.TryPressOnce("Trade", (nint)trade, "DeclineTrade"))
+            else if(verdict == TradeDeclineGate.Verdict.Decline && DialogGuards.TryPressOnce("Trade", (nint)trade, "DeclineTrade"))
             {
+                PluginLog.Information($"[Trade] 忙碌中，拒絕交易請求（taskManagerBusy={P.TaskManager.IsBusy} gcHandinOperation={AutoGCHandin.Operation}）");
                 Callback.Fire(trade, true, -1);
             }
+        }
+        else
+        {
+            TradeGate.Reset();
         }
         // IPC 端點 AutoRetainer.IsBusy 讀的每幀快照(見 Modules/IPC.cs 的 UpdateIsBusySnapshot)。
         // 放在 Tick 的最後、而且無條件跑:上面每一個模組這一幀的變動都已經發生完。
