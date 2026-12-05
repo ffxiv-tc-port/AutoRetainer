@@ -87,7 +87,7 @@ internal static partial class MultiModeRoundTrip
             refusal = RefusedMultiModeOn;
             return false;
         }
-        if(!ProperOnLogin.PlayerPresent || TryGetCharacter(Svc.PlayerState.ContentId) == null)
+        if(!ProperOnLogin.PlayerPresent || OfflineDataManager.FindOfflineData(Svc.PlayerState.ContentId) == null)
         {
             reason = Loc.T("Log in to the character you want to come back to first (it must be on AutoRetainer's character list).");
             refusal = RefusedNoCharacter;
@@ -108,7 +108,7 @@ internal static partial class MultiModeRoundTrip
             PluginLog.Information($"[RoundTrip] 沒有開始（{source}）：{why}");
             return refusal;
         }
-        var data = TryGetCharacter(Svc.PlayerState.ContentId);
+        var data = OfflineDataManager.FindOfflineData(Svc.PlayerState.ContentId);
         returnCid = data.CID;
         returnLabel = Censor.Character(data.Name, data.World);
         activeButtonLabel = string.Format(Loc.T("Back to {0} when done (click to cancel)"), returnLabel) + "###RoundTrip";
@@ -284,7 +284,7 @@ internal static partial class MultiModeRoundTrip
             return;
         }
         if(now < nextRelogAttempt) return;
-        var data = TryGetCharacter(returnCid);
+        var data = OfflineDataManager.FindOfflineData(returnCid);
         if(data == null)
         {
             End(ResultCode.ReturnMissing);
@@ -402,13 +402,4 @@ internal static partial class MultiModeRoundTrip
     }
 
     private static bool IsOnReturnCharacter() => ProperOnLogin.PlayerPresent && Svc.PlayerState.ContentId == returnCid;
-
-    private static OfflineCharacterData TryGetCharacter(ulong cid)
-    {
-        foreach(var x in C.OfflineData)
-        {
-            if(x.CID == cid) return x;
-        }
-        return null;
-    }
 }
