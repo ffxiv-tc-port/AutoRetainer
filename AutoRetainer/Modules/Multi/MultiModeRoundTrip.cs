@@ -117,10 +117,11 @@ internal static partial class MultiModeRoundTrip
         return lastId;
     }
 
-    internal static void Cancel(string why, string resultCode)
+    /// <param name="stoppedByAutoRetainer">只有 <see cref="TickRunning"/> 會給：多角色模式是 AutoRetainer 自己停下的（要通知）；<paramref name="stopSource"/> 是當時 <c>SetEnabled</c> 的來源字串。</param>
+    internal static void Cancel(string why, string resultCode, bool stoppedByAutoRetainer = false, string stopSource = null)
     {
         if(phase == Phase.Idle) return;
-        var id = End(resultCode);
+        var id = End(resultCode, stoppedByAutoRetainer, stopSource);
         PluginLog.Information($"[RoundTrip] 取消（{why}，編號 {id}）：不會換回 {returnLabel}；多角色模式目前{(MultiMode.Enabled ? "開啟" : "關閉")}");
     }
 
@@ -169,7 +170,10 @@ internal static partial class MultiModeRoundTrip
     {
         if(!MultiMode.Enabled)
         {
-            Cancel("多角色模式被關閉", ResultCode.CancelledMultiOff);
+            // 在發現被關的這一幀就判來源：之後再有人開關一次，最後一筆就不是這次的關閉了。
+            var known = MultiMode.TryGetLastChangeDetail(out var lastEnabled, out var cause, out var source);
+            var selfStop = known && IsAutoRetainerSelfStop(lastEnabled, cause == MultiModeChangeCause.AutoRetainer, source);
+            Cancel(selfStop ? $"多角色模式被 AutoRetainer 自己停下（{source}）" : "多角色模式被關閉", ResultCode.CancelledMultiOff, selfStop, selfStop ? source : null);
             return;
         }
         if(!nothingToDo)
@@ -235,7 +239,7 @@ internal static partial class MultiModeRoundTrip
         {
             End(ResultCode.ReturnMissing);
             PluginLog.Warning($"[RoundTrip] {returnLabel} 已不在角色清單裡，無法換回；多角色模式維持關閉");
-            Svc.Chat.Print(string.Format(Loc.T("Run once and return: could not get back to {0} in time. Multi Mode stays off."), returnLabel));
+            Svc.Chat.Print(string.Format(Loc.T("Run once and return: {0} is no longer on the character list, so it could not switch back. Multi Mode stays off."), returnLabel));
             return;
         }
         if(MultiMode.Relog(data, out var error, RelogReason.RoundTripReturn))
@@ -258,7 +262,7 @@ internal static partial class MultiModeRoundTrip
     }
 
     /// <summary>每條結束路徑都經過這裡：先記結果再清編號，讀的一方看到編號歸零時結果一定已經查得到。</summary>
-    private static int End(string resultCode)
+    private static int End(string resultCode, bool stoppedByAutoRetainer = false, string stopSource = null)
     {
         var id = activeId;
         lock(ResultLock)
@@ -268,14 +272,14 @@ internal static partial class MultiModeRoundTrip
         }
         SetPhase(Phase.Idle);
         activeId = 0;
-        NotifyAutoEnd(id, resultCode);
+        NotifyAutoEnd(id, resultCode, stoppedByAutoRetainer, stopSource);
         return id;
     }
 
-    /// <summary>自動結束（<see cref="ClassifyAutoEnd"/>）時發一次遊戲內通知＋語音，遊戲不在前景再加系統匣與工作列；取消類不通知。</summary>
-    private static void NotifyAutoEnd(int id, string resultCode)
+    /// <summary>自動結束或 AutoRetainer 自己停下（<see cref="ClassifyAutoEnd"/>）時發一次遊戲內通知＋語音，遊戲不在前景再加系統匣與工作列；其他取消不通知。</summary>
+    private static void NotifyAutoEnd(int id, string resultCode, bool stoppedByAutoRetainer, string stopSource)
     {
-        var kind = TakeAutoEndNotice(id, resultCode, ref lastNotifiedTrip);
+        var kind = TakeAutoEndNotice(id, resultCode, ref lastNotifiedTrip, stoppedByAutoRetainer);
         if(kind == AutoEndKind.None) return;
         if(!C.RoundTripNotifyOnAutoEnd)
         {
@@ -286,6 +290,7 @@ internal static partial class MultiModeRoundTrip
         {
             AutoEndKind.Returned => string.Format(Loc.T("Run once and return finished: back on {0}, Multi Mode is off."), returnLabel),
             AutoEndKind.ReturnTimeout => string.Format(Loc.T("Run once and return: could not get back to {0} within {1} minutes. Multi Mode is off."), returnLabel, ReturnTimeoutMs / 60000),
+            AutoEndKind.SelfStopped => string.Format(Loc.T("Run once and return: AutoRetainer stopped Multi Mode by itself (reason: {1}), so it did not switch back to {0}."), returnLabel, SelfStopReasonText(ClassifySelfStopSource(stopSource))),
             _ => string.Format(Loc.T("Run once and return: {0} is no longer on the character list, so it could not switch back. Multi Mode is off."), returnLabel),
         };
         try
@@ -319,8 +324,21 @@ internal static partial class MultiModeRoundTrip
                 PluginLog.Information($"[RoundTrip] Windows 通知送不出去，略過：{e.Message}");
             }
         }
-        PluginLog.Information($"[RoundTrip] 已發自動結束通知（{resultCode}，編號 {id}）");
+        PluginLog.Information($"[RoundTrip] 已發自動結束通知（{kind}，{resultCode}，編號 {id}）");
     }
+
+    // 固定字串、不帶原始來源：來源字串是給 log 看的，日後可能夾角色名。
+    private static string SelfStopReasonText(SelfStopReason reason) => reason switch
+    {
+        SelfStopReason.DuplicateLogin => Loc.T("the same character was detected logging in twice"),
+        SelfStopReason.TooManyErrors => Loc.T("too many errors in a short time"),
+        SelfStopReason.ScheduledShutdown => Loc.T("the scheduled shutdown time was reached"),
+        SelfStopReason.InventoryFull => Loc.T("inventory full while handling submarines or airships"),
+        SelfStopReason.NoRepairMaterials => Loc.T("out of repair materials for submarines or airships"),
+        SelfStopReason.NoFuel => Loc.T("not enough ceruleum tanks"),
+        SelfStopReason.OtherDataCenter => Loc.T("the character is visiting another data center"),
+        _ => Loc.T("see dalamud.log"),
+    };
 
     private static void SetPhase(Phase p)
     {

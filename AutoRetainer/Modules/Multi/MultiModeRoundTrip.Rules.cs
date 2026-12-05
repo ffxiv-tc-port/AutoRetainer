@@ -20,32 +20,70 @@ internal static partial class MultiModeRoundTrip
         internal const string CancelledIpc = "cancelled_ipc";
     }
 
-    /// <summary>「多角色模式自己判斷做完而收尾」的三種結局；<see cref="None"/>＝不是自動結束（取消類、未知代碼）。</summary>
+    /// <summary>
+    /// 要通知的結局：三種「多角色模式自己判斷做完而收尾」，加上「跑一輪途中 AutoRetainer 自己停下多角色模式」（<see cref="SelfStopped"/>）。
+    /// <see cref="None"/>＝不通知（使用者、別的插件、手動換角、多角色模式被外力開關、未知代碼）。
+    /// </summary>
     internal enum AutoEndKind
     {
         None,
         Returned,
         ReturnTimeout,
         ReturnMissing,
+        SelfStopped,
     }
 
-    /// <summary>取消類（使用者、別的插件、手動換角、多角色模式被外力開關）一律不算自動結束。</summary>
-    internal static AutoEndKind ClassifyAutoEnd(string resultCode) => resultCode switch
+    /// <summary>AutoRetainer 自己停下多角色模式的原因；<see cref="Unknown"/>＝來源字串沒對到下面任何一條（通知改說「原因請看記錄」）。</summary>
+    internal enum SelfStopReason
+    {
+        Unknown,
+        DuplicateLogin,
+        TooManyErrors,
+        ScheduledShutdown,
+        InventoryFull,
+        NoRepairMaterials,
+        NoFuel,
+        OtherDataCenter,
+    }
+
+    /// <summary>跑一輪就回來自己收尾時傳給 <c>MultiMode.SetEnabled</c> 的來源字串都以此開頭。</summary>
+    internal const string RoundTripSourcePrefix = "跑一輪就回來";
+
+    /// <param name="stoppedByAutoRetainer">只對 <see cref="ResultCode.CancelledMultiOff"/> 有意義：關掉多角色模式的是 AutoRetainer 自己（見 <see cref="IsAutoRetainerSelfStop"/>）。</param>
+    internal static AutoEndKind ClassifyAutoEnd(string resultCode, bool stoppedByAutoRetainer = false) => resultCode switch
     {
         ResultCode.Returned => AutoEndKind.Returned,
         ResultCode.ReturnTimeout => AutoEndKind.ReturnTimeout,
         ResultCode.ReturnMissing => AutoEndKind.ReturnMissing,
+        ResultCode.CancelledMultiOff when stoppedByAutoRetainer => AutoEndKind.SelfStopped,
         _ => AutoEndKind.None,
     };
 
+    /// <summary>最後一次開關變更是「關閉、來源是 AutoRetainer、而且不是跑一輪就回來自己的收尾」。</summary>
+    internal static bool IsAutoRetainerSelfStop(bool lastChangeEnabled, bool causeIsAutoRetainer, string source)
+        => !lastChangeEnabled && causeIsAutoRetainer && !(source ?? "").StartsWith(RoundTripSourcePrefix, StringComparison.Ordinal);
+
+    /// <summary>來源字串逐字對到 <c>MultiMode.SetEnabled(false, …, AutoRetainer)</c> 的呼叫點；對不到＝<see cref="SelfStopReason.Unknown"/>，不把字串原樣給使用者看。</summary>
+    internal static SelfStopReason ClassifySelfStopSource(string source) => source switch
+    {
+        "偵測到重複登入同一角色" => SelfStopReason.DuplicateLogin,
+        "短時間內錯誤過多（Fatal error）" => SelfStopReason.TooManyErrors,
+        "排程關機時間到" => SelfStopReason.ScheduledShutdown,
+        "潛水艇：背包已滿（設定為停止）" => SelfStopReason.InventoryFull,
+        "潛水艇：修理材料不足（設定為停止）" => SelfStopReason.NoRepairMaterials,
+        "潛水艇：燃料不足（設定為停止）" => SelfStopReason.NoFuel,
+        "未登入時的錯誤訊息：角色正在其他資料中心遊玩、無法操作" => SelfStopReason.OtherDataCenter,
+        _ => SelfStopReason.Unknown,
+    };
+
     /// <summary>
-    /// 要不要為這一趟發「自動結束」通知；放行時把 <paramref name="lastNotifiedTrip"/> 記成這一趟，同一趟第二次一律回 <see cref="AutoEndKind.None"/>。
+    /// 要不要為這一趟發通知；放行時把 <paramref name="lastNotifiedTrip"/> 記成這一趟，同一趟第二次一律回 <see cref="AutoEndKind.None"/>。
     /// 編號 ≤0（沒有進行中的一趟）不放行。
     /// </summary>
-    internal static AutoEndKind TakeAutoEndNotice(int tripId, string resultCode, ref int lastNotifiedTrip)
+    internal static AutoEndKind TakeAutoEndNotice(int tripId, string resultCode, ref int lastNotifiedTrip, bool stoppedByAutoRetainer = false)
     {
         if(tripId <= 0 || tripId == lastNotifiedTrip) return AutoEndKind.None;
-        var kind = ClassifyAutoEnd(resultCode);
+        var kind = ClassifyAutoEnd(resultCode, stoppedByAutoRetainer);
         if(kind != AutoEndKind.None) lastNotifiedTrip = tripId;
         return kind;
     }

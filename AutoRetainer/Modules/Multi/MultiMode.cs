@@ -41,17 +41,27 @@ internal static unsafe partial class MultiMode
             changed = enabled != value;
             enabled = value;
             restoreAfterReloadPending = false;
-            if(changed) RecordChangeLocked(value, cause);
+            if(changed) RecordChangeLocked(value, cause, source);
         }
         if(changed) PluginLog.Information($"[AutoRetainer] 多角色模式{(value ? "開啟" : "關閉")}（來源：{source}）");
     }
 
-    private sealed record MultiModeChange(bool Enabled, MultiModeChangeCause Cause, long At);
+    private sealed record MultiModeChange(bool Enabled, MultiModeChangeCause Cause, long At, string Source);
 
     /// <summary>最後一次真的改變開關的紀錄；<c>null</c>＝載入後還沒變過。只在持有 <see cref="EnabledLock"/> 時寫，任何執行緒都可讀（整筆換參考）。</summary>
     private static volatile MultiModeChange lastChange;
 
-    private static void RecordChangeLocked(bool value, MultiModeChangeCause cause) => lastChange = new(value, cause, Environment.TickCount64);
+    private static void RecordChangeLocked(bool value, MultiModeChangeCause cause, string source = null) => lastChange = new(value, cause, Environment.TickCount64, source);
+
+    /// <summary>最後一次開／關的同一筆快照（含 <see cref="SetEnabled"/> 的來源字串；不經它的變更＝null）；載入後還沒變過＝false。任何執行緒都可呼叫。</summary>
+    internal static bool TryGetLastChangeDetail(out bool isEnabled, out MultiModeChangeCause cause, out string source)
+    {
+        var c = lastChange;
+        isEnabled = c?.Enabled ?? false;
+        cause = c?.Cause ?? MultiModeChangeCause.None;
+        source = c?.Source;
+        return c != null;
+    }
 
     /// <summary>最後一次開／關：變更後的值、<see cref="MultiModeChangeCause"/> 代碼、距今毫秒。載入後還沒變過＝（現值, 0, -1）。</summary>
     /// <remarks>任何執行緒都可呼叫：只讀一個 volatile 參考，不碰原生層與任務佇列。</remarks>
