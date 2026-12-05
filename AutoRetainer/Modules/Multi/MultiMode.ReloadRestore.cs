@@ -32,8 +32,8 @@ internal static unsafe partial class MultiMode
     internal static void ReadReloadRecord()
     {
         // 三筆都在這裡讀完就清，不管要不要恢復：沒清的話，下一次載入會讀到兩次重載以前的值。
-        var schedulerAtUnload = ReadSchedulerRecord();
-        var voyageAtUnload = ReadVoyageRecord();
+        var schedulerAtUnload = ReadAndClearRecord(SchedulerRecordKey, ref schedulerRecord, SchedulerRecordNone, "僱員排程");
+        var voyageAtUnload = ReadAndClearRecord(VoyageRecordKey, ref voyageRecord, VoyageRecordNone, "遠航探索排程");
         try
         {
             EzSharedData.TryGet(ReloadRecordKey, out reloadRecord, CreationMode.CreateAndKeep, [false]);
@@ -74,22 +74,22 @@ internal static unsafe partial class MultiMode
         }
     }
 
-    /// <summary>讀出並清掉僱員排程紀錄；讀不到（型別不合）時當成沒有紀錄。</summary>
-    private static int ReadSchedulerRecord()
+    /// <summary>讀出並清掉一筆排程紀錄；<paramref name="record"/> 留著共用陣列給卸載時寫回。讀不到（型別不合）時當成沒有紀錄。</summary>
+    private static int ReadAndClearRecord(string key, ref int[] record, int none, string what)
     {
         try
         {
-            EzSharedData.TryGet(SchedulerRecordKey, out schedulerRecord, CreationMode.CreateAndKeep, [SchedulerRecordNone]);
+            EzSharedData.TryGet(key, out record, CreationMode.CreateAndKeep, [none]);
         }
         catch(Exception e)
         {
-            schedulerRecord = null;
-            PluginLog.Information($"[AutoRetainer] 讀不到僱員排程的重載紀錄，當成沒有紀錄：{e.Message}");
-            return SchedulerRecordNone;
+            record = null;
+            PluginLog.Information($"[AutoRetainer] 讀不到{what}的重載紀錄，當成沒有紀錄：{e.Message}");
+            return none;
         }
-        if(schedulerRecord == null || schedulerRecord.Length == 0) return SchedulerRecordNone;
-        var value = schedulerRecord[0];
-        schedulerRecord[0] = SchedulerRecordNone;
+        if(record == null || record.Length == 0) return none;
+        var value = record[0];
+        record[0] = none;
         return value;
     }
 
@@ -97,25 +97,6 @@ internal static unsafe partial class MultiMode
     {
         if(value >= SchedulerRecordOnBase) return $"開，原因 {(PluginEnableReason)(value - SchedulerRecordOnBase)}";
         return value == SchedulerRecordOff ? "關" : "沒有紀錄（舊版卸載時不記）";
-    }
-
-    /// <summary>讀出並清掉航行排程紀錄；讀不到（型別不合）時當成沒有紀錄。</summary>
-    private static int ReadVoyageRecord()
-    {
-        try
-        {
-            EzSharedData.TryGet(VoyageRecordKey, out voyageRecord, CreationMode.CreateAndKeep, [VoyageRecordNone]);
-        }
-        catch(Exception e)
-        {
-            voyageRecord = null;
-            PluginLog.Information($"[AutoRetainer] 讀不到遠航探索排程的重載紀錄，當成沒有紀錄：{e.Message}");
-            return VoyageRecordNone;
-        }
-        if(voyageRecord == null || voyageRecord.Length == 0) return VoyageRecordNone;
-        var value = voyageRecord[0];
-        voyageRecord[0] = VoyageRecordNone;
-        return value;
     }
 
     // 在 Load 裡呼叫：這裡擲出的話 Load 後半段（IPC 預設包裝、服務初始化）都不會跑，所以接住後當成不在面板前。
