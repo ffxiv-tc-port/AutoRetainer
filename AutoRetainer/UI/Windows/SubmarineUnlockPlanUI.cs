@@ -270,6 +270,8 @@ internal unsafe class SubmarineUnlockPlanUI : Window
                     // 裸 GetRow 查無此列會擲例外,而這裡在 Draw 裡,不要讓例外逃出去。
                     // 未知點位畫成 "?<id>" 讓問題在列上看得見。
                     var explorationSheet = Svc.Data.GetExcelSheet<SubmarineExploration>();
+                    // 讀不到解鎖狀態時清單恆空；在這裡說出來，不然看起來像「沒有點要跑」。
+                    if(!IsSubDataAvail()) ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, Loc.T("Access submarine list to retrieve data."));
                     ImGuiEx.Text(SelectedPlan.GetPrioritizedPointList().Select(x => $"{(explorationSheet.TryGetRow(x.point, out var row) ? row.Destination.ToString() : $"?{x.point}")} ({x.justification})").Join("\n"));
                 }
             }

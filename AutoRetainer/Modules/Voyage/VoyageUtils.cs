@@ -214,6 +214,8 @@ internal static unsafe class VoyageUtils
     internal static List<(uint point, string justification)> GetPrioritizedPointList(this SubmarineUnlockPlan plan)
     {
         var ret = new List<(uint point, string justification)>();
+        // 契約：讀不到工房潛水艇資料時 IsMapUnlocked／IsMapExplored 全回 false，推出來的清單沒有意義 ⇒ 回空清單。
+        if(!P.SubmarineUnlockPlanUI.IsSubDataAvail()) return ret;
         if(plan.UnlockSubs)
         {
             foreach(var x in Unlocks.PointToUnlockPoint.Where(z => z.Value.Point < 9000 && z.Value.Sub))
@@ -229,7 +231,8 @@ internal static unsafe class VoyageUtils
                 path.Reverse();
                 foreach(var x in path)
                 {
-                    if(!ret.Any(z => z.point == x.Item2.Point) && !P.SubmarineUnlockPlanUI.IsMapUnlocked(x.Item1, true))
+                    // ≥9000 是「預設已解鎖」哨兵，不是點位；進了清單會被當成錨點去查表。
+                    if(x.Item2.Point < 9000 && !ret.Any(z => z.point == x.Item2.Point) && !P.SubmarineUnlockPlanUI.IsMapUnlocked(x.Item1, true))
                     {
                         ret.Add((x.Item2.Point, $"{GetSubmarineExplorationName(x.Item1)} on the path to {GetSubmarineExplorationName(unlock.Key)} not unlocked"));
                     }
@@ -254,11 +257,18 @@ internal static unsafe class VoyageUtils
         // 🔴 兩段各自的 break 都以 ret.First() 所在的地圖為準（一趟航行只跑一張圖），所以「哪一段先跑」同時決定「這一趟鎖定哪張圖」：
         //    先跑未探索段時錨點落在「還有未探索點的最小 id 地圖」，那張圖全部探索完之後錨點自然往後推，不會卡住。
         //    ⚠️ UnlockSubs 那兩段沒有地圖約束，它們若先加了點，錨點就是那些點所在的圖。
+        // 錨點或這個點查不到表列就當作不同圖（停止再加），不擲例外。
+        bool IsOnAnchorMap(uint key)
+        {
+            var anchorMap = GetSubmarineExploration(ret[0].point)?.Map.RowId;
+            return anchorMap != null && anchorMap == GetSubmarineExploration(key)?.Map.RowId;
+        }
+
         void AddPointsToUnlockNew()
         {
             foreach(var x in Unlocks.PointToUnlockPoint.Where(z => z.Value.Point < 9000 && !plan.ExcludedRoutes.Contains(z.Key)))
             {
-                if(ret.Count > 0 && Svc.Data.GetExcelSheet<SubmarineExploration>().GetRow(ret.First().point).Map.RowId != Svc.Data.GetExcelSheet<SubmarineExploration>().GetRow(x.Key).Map.RowId) break;
+                if(ret.Count > 0 && !IsOnAnchorMap(x.Key)) break;
                 if(!P.SubmarineUnlockPlanUI.IsMapUnlocked(x.Key, true) && P.SubmarineUnlockPlanUI.IsMapUnlocked(x.Value.Point, true) && !ret.Any(z => z.point == x.Value.Point))
                 {
                     ret.Add((x.Value.Point, $"{VoyageUtils.GetSubmarineExplorationName(x.Key)} not unlocked{(exploreFirst ? " (new point, picked after same-map cleanup)" : "")}"));
@@ -274,7 +284,7 @@ internal static unsafe class VoyageUtils
             if(!C.UnlockRouteAlsoExploreUnexplored) return;
             foreach(var x in Unlocks.PointToUnlockPoint.Where(z => z.Value.Point < 9000 && !plan.ExcludedRoutes.Contains(z.Key)))
             {
-                if(ret.Count > 0 && Svc.Data.GetExcelSheet<SubmarineExploration>().GetRow(ret.First().point).Map.RowId != Svc.Data.GetExcelSheet<SubmarineExploration>().GetRow(x.Key).Map.RowId) break;
+                if(ret.Count > 0 && !IsOnAnchorMap(x.Key)) break;
                 if(P.SubmarineUnlockPlanUI.IsMapUnlocked(x.Key, true) && !P.SubmarineUnlockPlanUI.IsMapExplored(x.Key, true) && (currentSubRank < 0 || currentSubRank >= GetSubmarineExploration(x.Key)?.RankReq) && !ret.Any(z => z.point == x.Key))
                 {
                     ret.Add((x.Key, $"{VoyageUtils.GetSubmarineExplorationName(x.Key)} unlocked but not explored{(exploreFirst ? " (same-map cleanup, before new points)" : " (last resort, only when nothing left to unlock)")}"));
