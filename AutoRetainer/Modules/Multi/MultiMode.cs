@@ -421,6 +421,7 @@ internal static unsafe partial class MultiMode
                         }
                         else
                         {
+                            EndRelogGateWatch(RelogGateTracker.RoundDone);
                             MultiModeRoundTrip.NotifyNothingToDo();
                         }
                     }

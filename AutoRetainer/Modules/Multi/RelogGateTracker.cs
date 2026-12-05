@@ -24,6 +24,8 @@ internal sealed class RelogGateTracker
     // 換角或登出已經在佇列裡（例如別的插件在角色收尾時開關鈴）：Tick 沒有要放行的東西，不是卡住。
     internal const string LogoutQueued = "換角已在佇列（登出）";
     internal const string PlayerGone = "角色已不在（登出或換區）";
+    // 多角色 Tick 判定沒有下一個角色可換：在等下一個到期，不是卡住。
+    internal const string RoundDone = "本輪做完，等待下一個到期";
 
     internal long Since { get; private set; }
     private long lastTick;
