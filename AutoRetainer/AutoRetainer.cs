@@ -337,7 +337,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
             {
                 if(!MultiMode.Enabled)
                 {
-                    MultiMode.SetEnabled(true, "指令 /ays multi enable（IPC PluginState.EnableMultiMode 也走這條）", MultiModeChangeCause.User);
+                    MultiMode.SetEnabled(true, "指令 /ays multi enable", MultiModeChangeCause.User);
                     MultiMode.OnMultiModeEnabled();
                 }
             }

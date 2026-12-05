@@ -75,7 +75,6 @@ public class IPC_PluginState
     [EzIPC]
     public void DisableAllFunctions()
     {
-        MultiMode.SetEnabled(false, "IPC AutoRetainer.PluginState.DisableAllFunctions", MultiModeChangeCause.OtherPlugin);
         SchedulerMain.DisablePlugin();
         VoyageScheduler.Enabled = false;
         // 刻意不掛在 AbortAllTasks：AutoDuty 平常收工也會呼叫它，那不是急停。
@@ -85,6 +84,8 @@ public class IPC_PluginState
         {
             GCExpertDeliveryLoop.EmergencyStop(Loc.T("Stopped: another plugin requested an emergency stop of all AutoRetainer functions."));
             MultiModeRoundTrip.Cancel("IPC DisableAllFunctions（艦隊急停）", MultiModeRoundTrip.ResultCode.CancelledStop);
+            // 排在 Cancel 之後：先關多角色模式的話，跑一輪那一趟會先被記成 cancelled_multi_off。
+            MultiMode.SetEnabled(false, "IPC AutoRetainer.PluginState.DisableAllFunctions", MultiModeChangeCause.OtherPlugin);
             PostprocessHomeReturn.Cancel("IPC DisableAllFunctions");
             AutoGCHandin.Operation = false;
         });
@@ -98,7 +99,13 @@ public class IPC_PluginState
     [EzIPC]
     public void EnableMultiMode()
     {
-        IpcFrameworkGate.Run(nameof(EnableMultiMode), () => Svc.Commands.ProcessCommand("/autoretainer multi enable"));
+        // 與指令 /ays multi enable 同一段，只差來源記成 OtherPlugin（GetMultiModeLastChangeV1 給呼叫端分辨）。
+        IpcFrameworkGate.Run(nameof(EnableMultiMode), () =>
+        {
+            if(MultiMode.Enabled) return;
+            MultiMode.SetEnabled(true, "IPC PluginState.EnableMultiMode", MultiModeChangeCause.OtherPlugin);
+            MultiMode.OnMultiModeEnabled();
+        });
     }
 
     [EzIPC]
