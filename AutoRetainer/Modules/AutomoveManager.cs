@@ -43,9 +43,9 @@ internal static class AutomoveManager
         Chat.ExecuteCommand("/automove on");
     }
 
+    /// <remarks>不清 <see cref="EngagedByUs"/>（見欄位說明）：要等 <see cref="Tick"/> 看到自動前進真的停了才清，沒落地時才有人補送。</remarks>
     internal static void Off()
     {
-        EngagedByUs = false;
         StaleSince = long.MaxValue;
         Chat.ExecuteCommand("/automove off");
     }
@@ -86,6 +86,15 @@ internal static class AutomoveManager
 
     internal static void Tick()
     {
+        // NeoTasks 的走近步驟自己送 /automove on、不經 On()；跑著的時候認領，之後被中止或卸載才有人收。
+        if(!EngagedByUs && P.TaskManager?.CurrentTask?.Name is { } current
+            && AutomoveRules.IsNeoApproachTask(current)
+            && AutomoveRules.ShouldAdoptAutorun(current, Player.Available && IsAutoRunning()))
+        {
+            EngagedByUs = true;
+            StaleSince = long.MaxValue;
+            PluginLog.Information($"[Automove] Autorun was turned on by the queued step \"{current}\"; AutoRetainer now owns it and will turn it off if the queue is aborted or the plugin unloads.");
+        }
         if(!EngagedByUs) return;
 
         if(!Player.Available)

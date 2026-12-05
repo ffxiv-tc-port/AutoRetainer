@@ -70,6 +70,12 @@ public static unsafe class TaskNeoHET
         }
         Timeouts++;
         PluginLog.Information($"[HET] 走向入口逾時（連續第 {Timeouts}/{EntranceTimeoutLimit} 次）：{DescribeApproachState()}");
+        // 逾時＝整條佇列中止，走近步驟自己開的自動前進不會再有人關。
+        if(Player.Available && AutomoveManager.IsAutoRunning())
+        {
+            PluginLog.Information("[Automove] Entrance approach timed out with autorun still engaged - sending /automove off.");
+            AutomoveManager.Off();
+        }
         if(Timeouts >= EntranceTimeoutLimit && GivenUpCid != cid)
         {
             GivenUpCid = cid;
