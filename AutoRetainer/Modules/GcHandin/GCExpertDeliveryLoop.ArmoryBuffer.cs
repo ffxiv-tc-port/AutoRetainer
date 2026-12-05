@@ -73,7 +73,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
         var mode = Utils.GetCurrentCharacterData()?.GCDeliveryType;
         string why = null;
         if(!ArmoryStow.DeliveryModeUsesArmory(mode)) why = ArmoryStow.DeliveryModeNotUsingArmory;
-        else if(!ArmoryStow.MoveAvailable) why = "MoveItemSlot is not resolved on this client";
+        else if(!ArmoryStow.MoveAvailable) why = ArmoryStow.MoveUnavailableReason;
         else if(!SnapshotBags()) why = "the bags could not be read";
         ArmoryBufferEnabledForCharacter = why == null;
         ArmoryBufferActive = why == null;

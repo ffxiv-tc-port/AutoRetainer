@@ -53,6 +53,9 @@ internal static unsafe class ArmoryStow
     /// <summary>🔴 出貨閘門：函式指標是 null 還照呼叫＝AVE，try/catch 攔不到。</summary>
     internal static bool MoveAvailable => InventoryManager.MemberFunctionPointers.MoveItemSlot != null;
 
+    /// <summary><see cref="MoveAvailable"/> 為假時各呼叫端記進 log 的理由。</summary>
+    internal const string MoveUnavailableReason = "MoveItemSlot is not resolved on this client";
+
     internal readonly record struct Moved(InventoryType Src, int SrcSlot, InventoryType Dst, int DstSlot, uint ItemId);
 
     internal enum BatchState { Moving, Watching, Done }
@@ -99,7 +102,7 @@ internal static unsafe class ArmoryStow
         if(b.LastMoveAt != 0 && now - b.LastMoveAt < MoveIntervalMs) return false;
         if(!MoveAvailable)
         {
-            End(b, "MoveItemSlot is not resolved on this client");
+            End(b, MoveUnavailableReason);
             return true;
         }
         var manager = InventoryManager.Instance();

@@ -65,7 +65,7 @@ internal static unsafe class LowGearArmoryStow
             if(candidates != null) ret = AllocateWithinRoom(candidates, ArmoryStow.ReadRooms(C.ArmoryStowReserveSlots), null);
             else ReportInactive(cid, why);
         }
-        else if(!ArmoryStow.MoveAvailable) ReportInactive(cid, "MoveItemSlot is not resolved on this client");
+        else if(!ArmoryStow.MoveAvailable) ReportInactive(cid, ArmoryStow.MoveUnavailableReason);
         else if(!Rejected.Contains(cid)) ReportInactive(cid, $"bags have fewer free slots than the multi mode minimum ({C.MultiMinInventorySlots})");
 
         if(plan.AllowEntrustFromArmory)
@@ -135,7 +135,7 @@ internal static unsafe class LowGearArmoryStow
     {
         if(!C.ArmoryStowLowGearEnabled) return "turned off";
         if(!DeliveryModeAllows()) return ArmoryStow.DeliveryModeNotUsingArmory;
-        if(!ArmoryStow.MoveAvailable) return "MoveItemSlot is not resolved on this client";
+        if(!ArmoryStow.MoveAvailable) return ArmoryStow.MoveUnavailableReason;
         if(Rejected.Contains(Player.CID)) return "a move was rejected earlier (until the game or plugin restarts)";
         return null;
     }
