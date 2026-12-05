@@ -155,7 +155,7 @@ internal static class SuppressionLeases
 
                 if(firstForOwner)
                 {
-                    (logs ??= []).Add((false, $"[SuppressionLeases] 「{owner}」取得壓制租約 {id}（{duration}ms），AutoRetainer 的自動化在它還完之前不會動作。目前持有者：{string.Join(", ", DistinctOwnersLocked())}"));
+                    (logs ??= []).Add((false, $"[SuppressionLeases] 「{owner}」取得壓制租約 {id}（{duration}ms），AutoRetainer 的僱員排程與多角色模式在它還完之前不會接手（進入航行管制面板也不自動開潛水艇派遣；已排進的任務照跑）。目前持有者：{string.Join(", ", DistinctOwnersLocked())}"));
                 }
             }
         }

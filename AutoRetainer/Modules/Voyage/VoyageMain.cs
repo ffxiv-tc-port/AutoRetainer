@@ -12,6 +12,8 @@ namespace AutoRetainer.Modules.Voyage;
 internal static unsafe class VoyageMain
 {
     private static bool IsInVoyagePanel = false;
+    /// <summary>進入面板時因別的插件壓制而沒自動開航行排程；壓制解除時人還在面板就補開，離開面板作廢。</summary>
+    private static bool AutoResendDeferred = false;
 
     internal static WaitOverlay WaitOverlay;
 
@@ -68,6 +70,19 @@ internal static unsafe class VoyageMain
         }
     }
 
+    private static void AutoResendOnPanel()
+    {
+        if(Data.AnyEnabledVesselsAvailable())
+        {
+            VoyageScheduler.Enabled = true;
+            PluginLog.Debug($"<!> Enabled voyage scheduler");
+        }
+        else
+        {
+            Notify.Warning($"Warning!\nDeployables were not enabled as there are nothing to process yet");
+        }
+    }
+
     internal static void Shutdown()
     {
         Svc.Framework.Update -= Tick;
@@ -85,30 +100,28 @@ internal static unsafe class VoyageMain
                     PluginLog.Debug($"Entered voyage panel");
                     IsInVoyagePanel = true;
                     //Notify.Info($"Entered voyage panel");
-                    if(IsKeyPressed(C.Suppress))
+                    var keyHeld = IsKeyPressed(C.Suppress);
+                    if(keyHeld)
                     {
                         Notify.Warning("No operation was requested by user");
                     }
-                    else
+                    switch(VoyageAutoResendRules.DecideOnEnter(C.SubsAutoResend2, keyHeld, IPC.Suppressed))
                     {
-                        if(C.SubsAutoResend2)
-                        {
-                            if(Data.AnyEnabledVesselsAvailable())
-                            {
-                                VoyageScheduler.Enabled = true;
-                                PluginLog.Debug($"<!> Enabled voyage scheduler");
-                            }
-                            else
-                            {
-                                Notify.Warning($"Warning!\nDeployables were not enabled as there are nothing to process yet");
-                            }
-                        }
+                        case VoyageAutoResendRules.OnEnter.Enable:
+                            AutoResendOnPanel();
+                            break;
+                        case VoyageAutoResendRules.OnEnter.DeferUntilUnsuppressed:
+                            AutoResendDeferred = true;
+                            PluginLog.Information("[Voyage] Entered the voyage control panel while another plugin is suppressing AutoRetainer; not turning on the voyage scheduler automatically until the suppression ends (manual enabling still works).");
+                            Svc.Chat.Print(Loc.T("AutoRetainer: another plugin is using AutoRetainer; automatic submarine dispatch will start after it finishes."));
+                            break;
                     }
                 }
             }
         }
         else
         {
+            AutoResendDeferred = false;
             if(IsInVoyagePanel)
             {
                 IsInVoyagePanel = false;
@@ -116,6 +129,13 @@ internal static unsafe class VoyageMain
                 VoyageScheduler.Enabled = false;
                 PluginLog.Debug($"<!> Exited voyage panel, disabled voyage scheduler");
             }
+        }
+
+        if(AutoResendDeferred && VoyageAutoResendRules.ShouldApplyDeferred(AutoResendDeferred, IsInVoyagePanel, IPC.Suppressed))
+        {
+            AutoResendDeferred = false;
+            PluginLog.Information("[Voyage] The suppression ended while still at the voyage control panel; applying the automatic dispatch now.");
+            if(!VoyageScheduler.Enabled) AutoResendOnPanel();
         }
 
         if(VoyageUtils.IsInVoyagePanel())
