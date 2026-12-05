@@ -356,7 +356,8 @@ internal static unsafe partial class MultiMode
             // 而 ProperOnLogin.PlayerPresent 只保證 LocalPlayer 不是 null —— 換區與剛登入時它就是 true，
             // 但背包容器可能還讀不到，空格數會回 0，跟「背包真的滿了」完全同形。多開模式本來就一直在換角色登入，
             // 所以先確認讀得到再判斷；讀不到就這一幀不做決定。
-            if(ProperOnLogin.PlayerPresent && !P.TaskManager.IsBusy && Utils.IsInventoryStateReadable())
+            var inventoryReadable = Utils.IsInventoryStateReadable();
+            if(ProperOnLogin.PlayerPresent && !P.TaskManager.IsBusy && inventoryReadable)
             {
                 // 背包觸發這一輪會去交的角色先不剔除（同上游）；背包觸發關著時這個呼叫一律回 false。
                 if(!Utils.IsInventoryFree() && !MultiModeVentureDelivery.KeepsCharacterWithFullBags())
@@ -369,7 +370,9 @@ internal static unsafe partial class MultiMode
                     }
                 }
             }
-            if(ProperOnLogin.PlayerPresent && !P.TaskManager.IsBusy && IsInteractionAllowed()
+            // 讀不到背包時「僱員做完了」會判成真（空格數回 0）而立刻換角；這一幀不下任何決定，背包觸發的繳交也一起等。
+            TrackInventoryHold(ProperOnLogin.PlayerPresent && IsInteractionAllowed(), inventoryReadable);
+            if(ProperOnLogin.PlayerPresent && !P.TaskManager.IsBusy && IsInteractionAllowed() && inventoryReadable
                 && (!Synchronize || C.OfflineData.Where(x => !x.IsLockedOut()).All(x => x.GetEnabledRetainers().All(z => z.GetVentureSecondsRemaining() <= C.UnsyncCompensation))))
             {
                 Synchronize = false;
@@ -499,6 +502,23 @@ internal static unsafe partial class MultiMode
     internal static bool IsInteractionAllowed()
     {
         return Environment.TickCount64 > NextInteractionAt;
+    }
+
+    /// <summary>決定因背包讀不到而延後的那一段開始的時間；0＝目前沒有在等。</summary>
+    private static long InventoryHoldSince;
+
+    /// <summary>每一段「本來要下決定、但背包讀不到」只在結束時記一行，帶長度。</summary>
+    private static void TrackInventoryHold(bool wouldDecide, bool readable)
+    {
+        var now = Environment.TickCount64;
+        if(wouldDecide && !readable)
+        {
+            if(InventoryHoldSince == 0) InventoryHoldSince = now;
+            return;
+        }
+        if(InventoryHoldSince == 0) return;
+        PluginLog.Information($"[MultiMode] Held character decisions for {now - InventoryHoldSince} ms because the inventory could not be read (ended: {(readable ? "readable again" : "no longer deciding")}).");
+        InventoryHoldSince = 0;
     }
 
     // 診斷：傳喚鈴關窗後到 Tick 放行下一步的時間，依 Tick 的判斷順序記下每一幀是哪一道閘門擋著；
