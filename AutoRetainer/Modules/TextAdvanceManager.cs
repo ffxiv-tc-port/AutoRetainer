@@ -7,9 +7,8 @@ internal static class TextAdvanceManager
 {
     private static bool WasChanged = false;
 
-    // 同 NewYesAlreadyManager:收尾中替對方回房時照常暫停 TextAdvance。
-    private static bool IsBusy => ((Utils.IsBusy || VoyageScheduler.Enabled || MultiMode.HoldsOtherAutomationForPanelResume) && !SchedulerMain.CharacterPostProcessLocked)
-        || PostprocessHomeReturn.IsRunning;
+    private static bool IsBusy => YieldRules.HoldTextAdvance(Utils.IsBusy, VoyageScheduler.Enabled, MultiMode.HoldsOtherAutomationForPanelResume,
+        MiniTA.WouldClickTalk, SchedulerMain.CharacterPostProcessLocked, PostprocessHomeReturn.IsRunning);
 
     /// <summary>true＝已經要求 TextAdvance 暫停（之後哪一次 Tick 看到不忙才解除）。</summary>
     internal static bool IsLocked => WasChanged;
@@ -43,8 +42,17 @@ internal static class TextAdvanceManager
     /// <summary>
     /// MiniTA 點 Talk 前呼叫：持鎖中而名字不見了就當場補回並回 false（這一幀不點）。
     /// TextAdvance 每幀先決定自己要不要點、之後才看名單，補回那一幀它可能已經放行自己的點擊。
+    /// 還沒持鎖但該持鎖（MiniTA 在 Tick 順序上排在本類 Tick 之前）：當場上鎖並回 false，下一幀才點。
     /// </summary>
-    internal static bool MayClickTalk() => !WasChanged || !Reassert();
+    internal static bool MayClickTalk()
+    {
+        if(WasChanged) return !Reassert();
+        if(!IsBusy) return true;
+        WasChanged = true;
+        LockTA();
+        PluginLog.Debug($"TextAdvance locked (before MiniTA's first Talk click)");
+        return false;
+    }
 
     /// <returns>true＝名字原本不在、這次才補回。</returns>
     private static bool Reassert()

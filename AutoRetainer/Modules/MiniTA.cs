@@ -16,6 +16,10 @@ internal static unsafe class MiniTA
     //    同一扇 SelectYesno 不管是這裡還是 AutoGCHandin 按的都共用同一把),解除點在 DialogGuards.Tick
     //    (獨立訂閱 Framework.Update、排在任務佇列的 Tick 之前、無條件)。
 
+    /// <summary>MiniTA 這一幀會替主佇列／排程點 Talk；<see cref="TextAdvanceManager"/> 的持鎖條件包含它。</summary>
+    internal static bool WouldClickTalk => YieldRules.MiniTaClicksTalk(IPC.Suppressed, P.TaskManager.IsBusy,
+        Svc.Condition[ConditionFlag.OccupiedSummoningBell], SchedulerMain.PluginEnabled, P.ConditionWasEnabled);
+
     internal static void Tick()
     {
         if(!IPC.Suppressed)
@@ -26,7 +30,7 @@ internal static unsafe class MiniTA
                 ConfirmRepair();
                 ConfirmRegister();
             }
-            if(P.TaskManager.IsBusy || (Svc.Condition[ConditionFlag.OccupiedSummoningBell] && (SchedulerMain.PluginEnabled || P.TaskManager.IsBusy || P.ConditionWasEnabled)))
+            if(WouldClickTalk)
             {
                 if(TryGetAddonByName<AddonTalk>("Talk", out var addon) && addon->AtkUnitBase.IsVisible)
                 {
