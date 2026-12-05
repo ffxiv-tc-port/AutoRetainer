@@ -245,9 +245,6 @@ public static unsafe class TaskDiscardItems
         return result;
     }
 
-    /// <summary>預覽用的公開入口：讓 UI 在使用者按下按鈕前就能顯示「會丟掉這些」。</summary>
-    public static List<string> PreviewDiscardable() => EnumerateDiscardable();
-
     /// <summary>
     /// UI 每幀都會呼叫，所以刻意不配置字串、只數數量。
     /// ⚠️ 這在 ImGui 的 Draw 路徑上執行，不要讓例外逃出去，

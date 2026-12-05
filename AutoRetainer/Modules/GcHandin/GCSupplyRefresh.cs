@@ -23,15 +23,6 @@ internal static unsafe class GCSupplyRefresh
     internal static AgentGrandCompanySupply* GetAgent() => AgentGrandCompanySupply.Instance();
 
     /// <summary>
-    /// 代理人的清單陣列是否還在。
-    /// </summary>
-    internal static bool IsAgentListAvailable()
-    {
-        var agent = GetAgent();
-        return agent != null && agent->ItemArray != null;
-    }
-
-    /// <summary>
     /// 送出「重選籌備稀有品分頁」事件，逼代理人立刻重建清單。
     /// 回傳 false 代表代理人此刻不在可用狀態（呼叫端應該下一幀再試）。
     /// </summary>
