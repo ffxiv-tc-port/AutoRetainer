@@ -385,7 +385,9 @@ internal static unsafe partial class MultiMode
                 else if(IsCurrentCharacterDone() && !IsOccupied())
                 {
                     var next = GetCurrentTargetCharacter();
-                    if(next == null && IsAllRetainersHaveMoreThan15Mins())
+                    // 跑一輪就回來進行中：沒有下一個就是做完了，直接交給它換回原角色，不先繞去優先角色（多兩次換角）。
+                    var roundTrip = MultiModeRoundTrip.Active;
+                    if(next == null && !roundTrip && IsAllRetainersHaveMoreThan15Mins())
                     {
                         next = GetPreferredCharacter();
                     }
@@ -407,7 +409,7 @@ internal static unsafe partial class MultiMode
                     }
                     else
                     {
-                        if(MultiMode.WaitOnLoginScreen)
+                        if(MultiMode.WaitOnLoginScreen && !roundTrip)
                         {
                             DebugLog($"Enqueueing logoff");
                             EndRelogGateWatch("放行登出");
