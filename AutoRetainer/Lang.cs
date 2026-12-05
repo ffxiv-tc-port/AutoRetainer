@@ -337,7 +337,7 @@ internal static class Lang
     internal static string PanelName => field ??= Svc.Data.GetExcelSheet<EObjName>().GetRow(2005274).Singular.GetText();
 
     //4160	60	9	0	False	Unable to retrieve extracted items. Insufficient inventory/crystal inventory space.
-    internal static string VoyageInventoryError => field ??= Svc.Data.GetExcelSheet<LogMessage>().GetRow(4160).Text.ToDalamudString().GetText();
+    internal static string VoyageInventoryError => field ??= Svc.Data.GetExcelSheet<LogMessage>().GetRowOrDefault(4160)?.Text.ToDalamudString().GetText() ?? "背包或水晶槽已滿，無法獲得道具。";
 
     // LogMessage 5800 = 跨資料中心造訪中，無法操作。
     // 台服真值：「由於正前往<DC>遊玩，無法操作。」（DC 名是參數，所以只能比對前綴）。

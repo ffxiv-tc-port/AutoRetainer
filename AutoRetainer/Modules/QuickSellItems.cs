@@ -80,18 +80,23 @@ public unsafe class QuickSellItems : IDisposable
 
     public QuickSellItems()
     {
-        //5480	Have Retainer Sell Items
-        retainerSellText = Svc.Data.GetExcelSheet<Addon>()?.GetRow(5480).Text.ToString() ?? "Have Retainer Sell Items";
-        //97	Entrust to Retainer
-        entrustToRetainerText = Svc.Data.GetExcelSheet<Addon>()?.GetRow(97).Text.ToString() ?? "Entrust to Retainer";
-        //98	Retrieve from Retainer
-        retrieveFromRetainerText = Svc.Data.GetExcelSheet<Addon>()?.GetRow(98).Text.ToString() ?? "Retrieve from Retainer";
-        //99	Put Up for Sale
-        putUpForSaleText = Svc.Data.GetExcelSheet<Addon>()?.GetRow(99).Text.ToString() ?? "Put Up for Sale";
+        retainerSellText = AddonText(5480, "Have Retainer Sell Items");
+        entrustToRetainerText = AddonText(97, "Entrust to Retainer");
+        retrieveFromRetainerText = AddonText(98, "Retrieve from Retainer");
+        putUpForSaleText = AddonText(99, "Put Up for Sale");
         Svc.Hook.InitializeFromAttributes(this);
         if(openInventoryContextHook == null) PluginLog.Warning("[AutoRetainer] 特徵碼對不上（openInventoryContextHook）：按住快捷鍵右鍵道具直接出售／存入／取回的功能停用。");
         Toggle();
         Svc.Framework.Update += RetryTick;
+    }
+
+    // 建構子在 Load() 中途執行：列不存在時 GetRow 擲出＝插件半載入（IPC 還沒註冊）。缺列就用內建文字，只是右鍵快捷可能對不上選單。
+    private static string AddonText(uint row, string fallback)
+    {
+        var text = Svc.Data.GetExcelSheet<Addon>()?.GetRowOrDefault(row)?.Text.ToString();
+        if(!string.IsNullOrEmpty(text)) return text;
+        PluginLog.Information($"[QuickSellItems] Addon row {row} is missing; using the built-in text \"{fallback}\" (the right-click shortcut may not match the menu).");
+        return fallback;
     }
 
     public void Enable()

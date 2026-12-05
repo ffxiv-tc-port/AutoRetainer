@@ -275,7 +275,8 @@ public unsafe class AutoRetainer : IDalamudPlugin
             }
             //4578	57	33	0	False	Gil earned from market sales has been entrusted to your retainer.<If(Equal(IntegerParameter(1),1))>
             //The amount earned exceeded your retainer's gil limit. Excess gil has been discarded.<Else/></If>
-            if(text.StartsWith(Svc.Data.GetExcelSheet<LogMessage>().GetRow(4578).Text.GetText(true).Cleanup()))
+            var gilEntrusted = Svc.Data.GetExcelSheet<LogMessage>().GetRowOrDefault(4578)?.Text.GetText(true).Cleanup() ?? "市場中出售物品的貨款已經匯入僱員的帳戶。";
+            if(gilEntrusted.Length > 0 && text.StartsWith(gilEntrusted))
             {
                 TaskWithdrawGil.forceCheck = true;
                 DebugLog($"Forcing to check for gil");
