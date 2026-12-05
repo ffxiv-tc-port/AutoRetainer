@@ -93,7 +93,7 @@ internal static class UIUtils
 
     public static void DrawTeleportIcons(ulong cid)
     {
-        var offlineData = FindOfflineData(cid);
+        var offlineData = OfflineDataManager.FindOfflineData(cid);
         if(offlineData == null) return;
         var showFc = offlineData.GetAllowFcTeleportForSubs() || offlineData.GetAllowFcTeleportForRetainers();
         var showPrivate = offlineData.GetAllowPrivateTeleportForRetainers();
@@ -145,15 +145,6 @@ internal static class UIUtils
         }
         if(hovered) HousePathHoveredCid = cid;
         else if(HousePathHoveredCid == cid) HousePathHoveredCid = 0;
-    }
-
-    private static OfflineCharacterData FindOfflineData(ulong cid)
-    {
-        foreach(var x in C.OfflineData)
-        {
-            if(x.CID == cid) return x;
-        }
-        return null;
     }
 
     // 只給繪製執行緒用。Lifestream 的回傳型別與我方鏡像不同，每次呼叫 Dalamud 都拿 JSON 整份轉一次（每次約 4～26 KB），

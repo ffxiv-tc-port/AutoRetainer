@@ -48,7 +48,7 @@ internal static unsafe class MultiModeUI
         {
             sortedData = SortedData;
             sortedData.Clear();
-            var cdata = FindCharacter(Svc.PlayerState.ContentId);
+            var cdata = OfflineDataManager.FindOfflineData(Svc.PlayerState.ContentId);
             if(cdata != null)
             {
                 sortedData.Add(cdata);
@@ -209,16 +209,6 @@ internal static unsafe class MultiModeUI
                 ImGuiEx.Text($"Chatacter {data}\n  GetNeededVentureAmount: {data.GetNeededVentureAmount()}");
             }
         }
-    }
-
-    /// <summary>等同 <c>C.OfflineData.TryGetFirst(x =&gt; x.CID == cid, ...)</c>（取第一個符合的），但不配置列舉器。</summary>
-    internal static OfflineCharacterData FindCharacter(ulong cid)
-    {
-        foreach(var x in C.OfflineData)
-        {
-            if(x.CID == cid) return x;
-        }
-        return null;
     }
 
     /// <summary>

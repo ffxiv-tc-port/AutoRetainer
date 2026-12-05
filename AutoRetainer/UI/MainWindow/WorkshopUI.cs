@@ -46,7 +46,7 @@ internal static unsafe class WorkshopUI
         {
             sortedData = SortedData;
             sortedData.Clear();
-            var cdata = MultiModeUI.FindCharacter(Svc.PlayerState.ContentId);
+            var cdata = OfflineDataManager.FindOfflineData(Svc.PlayerState.ContentId);
             if(cdata != null)
             {
                 sortedData.Add(cdata);

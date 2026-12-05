@@ -235,7 +235,7 @@ internal static unsafe class OfflineDataManager
     }
 
     /// <summary>等同 <c>C.OfflineData.TryGetFirst(x =&gt; x.CID == cid, ...)</c>（取第一個符合的），但不配置列舉器。</summary>
-    private static OfflineCharacterData FindOfflineData(ulong cid)
+    internal static OfflineCharacterData FindOfflineData(ulong cid)
     {
         foreach(var x in C.OfflineData)
         {
