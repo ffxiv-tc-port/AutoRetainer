@@ -5,7 +5,7 @@ using ECommons.Throttlers;
 
 namespace AutoRetainer.Scheduler;
 
-internal static class Artisan
+internal static partial class Artisan
 {
     internal static bool IsListRunning => Svc.PluginInterface.GetIpcSubscriber<bool>("Artisan.IsListRunning").InvokeFunc();
     internal static bool IsListPaused => Svc.PluginInterface.GetIpcSubscriber<bool>("Artisan.IsListPaused").InvokeFunc();
@@ -64,6 +64,7 @@ internal static class Artisan
     // 交還 Artisan 那段照舊每幀跑，「忙碌結束後 2.5 秒才交還」的計時不受影響。
     private const long TakeoverCheckIntervalMs = 250;
     private static long NextTakeoverCheck = 0;
+    private static bool SuppressionNoted = false;
 
     internal static void ArtisanTick()
     {
@@ -78,8 +79,16 @@ internal static class Artisan
                 HoldAfterStop = false;
                 PluginLog.Information("[Artisan] 急停後的 Artisan 整合暫停解除：Artisan 已不在清單暫停中");
             }
+            var suppressed = IPC.Suppressed;
+            if(checkTakeover && suppressed != SuppressionNoted)
+            {
+                SuppressionNoted = suppressed;
+                PluginLog.Information(suppressed
+                    ? $"[Artisan] 別的插件壓制 AutoRetainer 中：這段期間不接手 Artisan、不叫它停（目前由 AutoRetainer 暫停中={WasPaused}）"
+                    : "[Artisan] AutoRetainer 的壓制已解除：恢復 Artisan 整合的接手判斷");
+            }
             // 僱員排程不可用時不接手：接手會把 Artisan 暫停在一件永遠做不完的事上。
-            if(checkTakeover && SchedulerMain.RetainerPassAvailable && IsCurrentlyOperating() && MultiMode.EnsureCharacterValidity(true))
+            if(TakeoverCheckAllowed(checkTakeover, suppressed, SchedulerMain.RetainerPassAvailable) && IsCurrentlyOperating() && MultiMode.EnsureCharacterValidity(true))
             {
                 try
                 {
