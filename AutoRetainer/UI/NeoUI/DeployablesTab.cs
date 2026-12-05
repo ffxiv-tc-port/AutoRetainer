@@ -123,10 +123,10 @@ public class DeployablesTab : NeoUIEntry
         ImGui.Separator();
         ImGuiEx.TextV(Loc.T("By level:"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(100f.Scale());
         ImGui.DragInt("##minlevel", ref MassMinLevel, 0.1f);
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(100f.Scale());
         ImGui.DragInt("##maxlevel", ref MassMaxLevel, 0.1f);
         if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Plus, Loc.T("Add vessels by level to selection")))
         {
@@ -146,7 +146,7 @@ public class DeployablesTab : NeoUIEntry
         ImGuiEx.Text(Loc.T("Actions:"));
 
         ImGui.Separator();
-        ImGui.SetNextItemWidth(150f);
+        ImGui.SetNextItemWidth(150f.Scale());
         ImGuiEx.EnumCombo("##behavior", ref MassBehavior, Loc.EnumNames<VesselBehavior>());
         ImGui.SameLine();
         if(ImGuiEx.IconButtonWithText((FontAwesomeIcon)'\uf018', Loc.T("Set behavior")))
@@ -167,7 +167,7 @@ public class DeployablesTab : NeoUIEntry
         }
 
         ImGui.Separator();
-        ImGui.SetNextItemWidth(150f);
+        ImGui.SetNextItemWidth(150f.Scale());
         ImGuiEx.EnumCombo("##unlockmode", ref MassUnlockMode, Lang.UnlockModeNames);
         ImGui.SameLine();
         if(ImGuiEx.IconButtonWithText((FontAwesomeIcon)'\uf09c', Loc.T("Set unlock mode")))
@@ -189,7 +189,7 @@ public class DeployablesTab : NeoUIEntry
 
         ImGui.Separator();
 
-        ImGui.SetNextItemWidth(150f);
+        ImGui.SetNextItemWidth(150f.Scale());
         if(ImGui.BeginCombo("##uplan", Loc.T("Unlock plan: ") + (SelectedUnlockPlan?.Name ?? Loc.T("not selected")), ImGuiComboFlags.HeightLarge))
         {
             foreach(var plan in C.SubmarineUnlockPlans)
@@ -220,7 +220,7 @@ public class DeployablesTab : NeoUIEntry
         }
         ImGui.Separator();
 
-        ImGui.SetNextItemWidth(150f);
+        ImGui.SetNextItemWidth(150f.Scale());
         if(ImGui.BeginCombo("##uplan2", Loc.T("Point plan: ") + (VoyageUtils.GetPointPlanName(SelectedPointPlan) ?? Loc.T("not selected")), ImGuiComboFlags.HeightLarge))
         {
             foreach(var plan in C.SubmarinePointPlans)
@@ -349,34 +349,34 @@ public class DeployablesTab : NeoUIEntry
                 ImGui.PopID();
 
                 ImGui.Text(Loc.T("Hull:"));
-                ImGui.SameLine(60f);
-                ImGui.SetNextItemWidth(100f);
+                ImGui.SameLine(60f.Scale());
+                ImGui.SetNextItemWidth(100f.Scale());
                 ImGuiEx.EnumCombo($"##hull{entry.GUID}", ref entry.Part1, Loc.EnumNames<Hull>());
 
                 ImGui.Text(Loc.T("Stern:"));
-                ImGui.SameLine(60f);
-                ImGui.SetNextItemWidth(100f);
+                ImGui.SameLine(60f.Scale());
+                ImGui.SetNextItemWidth(100f.Scale());
                 ImGuiEx.EnumCombo($"##stern{entry.GUID}", ref entry.Part2, Loc.EnumNames<Stern>());
 
                 ImGui.Text(Loc.T("Bow:"));
-                ImGui.SameLine(60f);
-                ImGui.SetNextItemWidth(100f);
+                ImGui.SameLine(60f.Scale());
+                ImGui.SetNextItemWidth(100f.Scale());
                 ImGuiEx.EnumCombo($"##bow{entry.GUID}", ref entry.Part3, Loc.EnumNames<Bow>());
 
                 ImGui.Text(Loc.T("Bridge:"));
-                ImGui.SameLine(60f);
-                ImGui.SetNextItemWidth(100f);
+                ImGui.SameLine(60f.Scale());
+                ImGui.SetNextItemWidth(100f.Scale());
                 ImGuiEx.EnumCombo($"##bridge{entry.GUID}", ref entry.Part4, Loc.EnumNames<Bridge>());
 
                 ImGui.Text(Loc.T("Behavior:"));
-                ImGui.SameLine(60f);
-                ImGui.SetNextItemWidth(150f);
+                ImGui.SameLine(60f.Scale());
+                ImGui.SetNextItemWidth(150f.Scale());
                 ImGuiEx.EnumCombo($"##behavior{entry.GUID}", ref entry.VesselBehavior, Loc.EnumNames<VesselBehavior>());
                 ImGui.Text(Loc.T("Plan:"));
-                ImGui.SameLine(60f);
+                ImGui.SameLine(60f.Scale());
                 if(entry.VesselBehavior == VesselBehavior.Unlock)
                 {
-                    ImGui.SetNextItemWidth(150f);
+                    ImGui.SetNextItemWidth(150f.Scale());
                     if(ImGui.BeginCombo($"##unlockplan{entry.GUID}", C.SubmarineUnlockPlans.Any(x => x.GUID == entry.SelectedUnlockPlan)
                                                                               ? C.SubmarineUnlockPlans.First(x => x.GUID == entry.SelectedUnlockPlan)
                                                                                  .Name
@@ -394,13 +394,13 @@ public class DeployablesTab : NeoUIEntry
                     }
 
                     ImGui.Text(Loc.T("Mode:"));
-                    ImGui.SameLine(60f);
-                    ImGui.SetNextItemWidth(150f);
+                    ImGui.SameLine(60f.Scale());
+                    ImGui.SetNextItemWidth(150f.Scale());
                     ImGuiEx.EnumCombo($"##unlockmode{entry.GUID}", ref entry.UnlockMode, Lang.UnlockModeNames);
                 }
                 else if(entry.VesselBehavior == VesselBehavior.Use_plan)
                 {
-                    ImGui.SetNextItemWidth(150f);
+                    ImGui.SetNextItemWidth(150f.Scale());
                     if(ImGui.BeginCombo($"##pointplan{entry.GUID}", C.SubmarinePointPlans.Any(x => x.GUID == entry.SelectedPointPlan)
                                                                              ? C.SubmarinePointPlans.First(x => x.GUID == entry.SelectedPointPlan).GetPointPlanName()
                                                                              : Loc.T("Non selected"), ImGuiComboFlags.HeightLarge))
@@ -422,14 +422,14 @@ public class DeployablesTab : NeoUIEntry
                 if(entry.FirstSubDifferent)
                 {
                     ImGui.Text(Loc.T("First Sub Behavior:"));
-                    ImGui.SameLine(150f);
-                    ImGui.SetNextItemWidth(150f);
+                    ImGui.SameLine(150f.Scale());
+                    ImGui.SetNextItemWidth(150f.Scale());
                     ImGuiEx.EnumCombo($"##firstSubBehavior{entry.GUID}", ref entry.FirstSubVesselBehavior, Loc.EnumNames<VesselBehavior>());
                     ImGui.Text(Loc.T("First Sub Plan:"));
-                    ImGui.SameLine(150f);
+                    ImGui.SameLine(150f.Scale());
                     if(entry.FirstSubVesselBehavior == VesselBehavior.Unlock)
                     {
-                        ImGui.SetNextItemWidth(150f);
+                        ImGui.SetNextItemWidth(150f.Scale());
                         if(ImGui.BeginCombo($"##firstSubUnlockplan{entry.GUID}", C.SubmarineUnlockPlans.Any(x => x.GUID == entry.FirstSubSelectedUnlockPlan)
                                                      ? C.SubmarineUnlockPlans.First(x => x.GUID == entry.FirstSubSelectedUnlockPlan)
                                                         .Name
@@ -447,13 +447,13 @@ public class DeployablesTab : NeoUIEntry
                         }
 
                         ImGui.Text(Loc.T("First Sub Mode:"));
-                        ImGui.SameLine(150f);
-                        ImGui.SetNextItemWidth(150f);
+                        ImGui.SameLine(150f.Scale());
+                        ImGui.SetNextItemWidth(150f.Scale());
                         ImGuiEx.EnumCombo($"##firstSubUnlockmode{entry.GUID}", ref entry.FirstSubUnlockMode, Lang.UnlockModeNames);
                     }
                     else if(entry.FirstSubVesselBehavior == VesselBehavior.Use_plan)
                     {
-                        ImGui.SetNextItemWidth(150f);
+                        ImGui.SetNextItemWidth(150f.Scale());
                         if(ImGui.BeginCombo($"##firstSubPointplan{entry.GUID}", C.SubmarinePointPlans.Any(x => x.GUID == entry.FirstSubSelectedPointPlan)
                                                      ? C.SubmarinePointPlans.First(x => x.GUID == entry.FirstSubSelectedPointPlan).GetPointPlanName()
                                                      : Loc.T("Non selected"), ImGuiComboFlags.HeightLarge))
