@@ -129,6 +129,13 @@ internal static class ArmoryStowRules
         return ret;
     }
 
+    /// <summary>下次登入時，上次放進兵裝庫的一件現在在哪。只有 <see cref="Recheck.AtSlot"/> 算相符。</summary>
+    internal enum Recheck { AtSlot, SameArmoryOtherSlot, BackInBag, Elsewhere }
+
+    /// <summary>兵裝庫原格優先；同一個 ID 在兵裝庫別格也有時算在兵裝庫（不分辨是不是同一件）。</summary>
+    internal static Recheck ClassifyRecheck(bool atArmorySlot, bool inSameArmory, bool atBagSlot)
+        => atArmorySlot ? Recheck.AtSlot : inSameArmory ? Recheck.SameArmoryOtherSlot : atBagSlot ? Recheck.BackInBag : Recheck.Elsewhere;
+
     /// <summary>D1 用的「各規則跳過幾件」，依列舉順序輸出、略過 0。</summary>
     internal static string FormatSkips(IReadOnlyDictionary<Skip, int> skips)
     {

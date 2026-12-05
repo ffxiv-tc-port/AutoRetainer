@@ -19,6 +19,7 @@ internal static unsafe class ArmoryStow
     /// <summary>最後一件搬完後再等這麼久，回頭驗全部仍在兵裝庫才算這批結束（伺服器拒收時會彈回來源）。</summary>
     internal const long BounceWatchMs = 3000;
     private const long ZoneCheckDelayMs = 3000;
+    private const long NextLoginGiveUpMs = 60_000;
 
     internal static readonly ArmorySlot[] StowableSlots =
     [
@@ -377,18 +378,19 @@ internal static unsafe class ArmoryStow
     /// <summary>每幀呼叫；沒有待確認的搬移時只做一次判空。</summary>
     internal static void Tick()
     {
+        if(AwaitingNextLogin.Count != 0) TickNextLogin();
         if(AwaitingZoneCheck.Count == 0) return;
         if(!Player.Available)
         {
             if(Svc.ClientState.IsLoggedIn) return;
-            PluginLog.Information($"[ArmoryStow] 上次放入兵裝庫 {AwaitingZoneCheck.Count} 件，還沒轉區就登出了，這次無法確認伺服器是否收到。");
-            AwaitingZoneCheck.Clear();
+            PluginLog.Information($"[ArmoryStow] 上次放入兵裝庫 {AwaitingZoneCheck.Count} 件，還沒轉區就登出了，這次無法確認伺服器是否收到；改在下次登入同一角色時確認。");
+            CarryToNextLogin();
             return;
         }
         if(Player.CID != ZoneCheckCID)
         {
-            PluginLog.Information($"[ArmoryStow] 上次放入兵裝庫 {AwaitingZoneCheck.Count} 件，還沒轉區就換了角色，這次無法確認伺服器是否收到。");
-            AwaitingZoneCheck.Clear();
+            PluginLog.Information($"[ArmoryStow] 上次放入兵裝庫 {AwaitingZoneCheck.Count} 件，還沒轉區就換了角色，這次無法確認伺服器是否收到；改在下次登入同一角色時確認。");
+            CarryToNextLogin();
             return;
         }
         if(Svc.ClientState.TerritoryType == ZoneCheckTerritory && ZoneChangedAt == 0) return;
@@ -409,6 +411,80 @@ internal static unsafe class ArmoryStow
         }
         PluginLog.Information($"[ArmoryStow] 轉區後確認：上次放入 {AwaitingZoneCheck.Count} 件，現在仍在兵裝庫 {inArmory} 件、回到背包 {backInBag} 件、都不在（已交掉或被移動）{elsewhere} 件。區域 {ZoneCheckTerritory}→{Svc.ClientState.TerritoryType}。");
         AwaitingZoneCheck.Clear();
+    }
+
+    // 登出前沒等到轉區的搬移，留到下次登入同一角色時比對（只在記憶體，插件重載即忘；鍵是角色 ID，不存名字）。
+    // 只加診斷：不改搬移時的 BounceWatchMs 觀察。
+    private sealed class NextLoginPending
+    {
+        internal readonly List<Moved> Items = [];
+        internal long CarriedAt;
+    }
+    private static readonly Dictionary<ulong, NextLoginPending> AwaitingNextLogin = [];
+    private static ulong NextLoginCID;
+    private static long NextLoginSeenAt;
+
+    private static void CarryToNextLogin()
+    {
+        if(!AwaitingNextLogin.TryGetValue(ZoneCheckCID, out var p))
+        {
+            p = new NextLoginPending();
+            AwaitingNextLogin[ZoneCheckCID] = p;
+        }
+        p.Items.AddRange(AwaitingZoneCheck);
+        p.CarriedAt = Environment.TickCount64;
+        AwaitingZoneCheck.Clear();
+    }
+
+    private static void TickNextLogin()
+    {
+        if(!Player.Available)
+        {
+            NextLoginCID = 0;
+            return;
+        }
+        var cid = Player.CID;
+        if(!AwaitingNextLogin.TryGetValue(cid, out var p)) return;
+        var now = Environment.TickCount64;
+        if(NextLoginCID != cid)
+        {
+            NextLoginCID = cid;
+            NextLoginSeenAt = now;
+            return;
+        }
+        var since = now - NextLoginSeenAt;
+        if(since < ZoneCheckDelayMs) return;
+        if(!NextLoginReadable(p.Items))
+        {
+            if(since < NextLoginGiveUpMs) return;
+            PluginLog.Information($"[ArmoryStow] 下次登入確認：登入 {since}ms 後背包或兵裝庫仍讀不到，放棄比對上次放入的 {p.Items.Count} 件。");
+            AwaitingNextLogin.Remove(cid);
+            return;
+        }
+        int match = 0, otherSlot = 0, backInBag = 0, elsewhere = 0;
+        foreach(var m in p.Items)
+        {
+            switch(ClassifyRecheck(IsAt(m.Dst, m.DstSlot, m.ItemId), CountIn(m.Dst, m.ItemId) > 0, IsAt(m.Src, m.SrcSlot, m.ItemId)))
+            {
+                case Recheck.AtSlot: match++; break;
+                case Recheck.SameArmoryOtherSlot: otherSlot++; break;
+                case Recheck.BackInBag: backInBag++; break;
+                default: elsewhere++; break;
+            }
+        }
+        var perContainer = p.Items.GroupBy(x => x.Dst).Select(g => $"{g.Key}={g.Count()}");
+        PluginLog.Information($"[ArmoryStow] 下次登入確認：登出前放入兵裝庫 {p.Items.Count} 件（{string.Join(" ", perContainer)}），相符（仍在原格）{match} 件；不符 {otherSlot + backInBag + elsewhere} 件：同一兵裝庫別格 {otherSlot}、回到背包原格 {backInBag}、都不在 {elsewhere}。離上次登出約 {(now - p.CarriedAt) / 60000} 分鐘。");
+        AwaitingNextLogin.Remove(cid);
+    }
+
+    private static bool NextLoginReadable(List<Moved> items)
+    {
+        if(!Utils.IsInventoryStateReadable()) return false;
+        foreach(var m in items)
+        {
+            if(TryGetArmory(m.Dst) == null) return false;
+        }
+        return true;
     }
 
     #endregion
