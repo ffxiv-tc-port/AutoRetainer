@@ -75,7 +75,8 @@ internal unsafe class RetainerListOverlay : Window
             }
         }
 
-        DrawEventProviders.MainControlsDraw.GetIfSubscribed()?.SendMessage();
+        try { DrawEventProviders.MainControlsDraw.GetIfSubscribed()?.SendMessage(); }
+        catch(Exception ipcEx) { DrawEventProviders.MainControlsDraw.ReportFailure(ApiConsts.OnMainControlsDraw, ipcEx); }
 
         ImGui.SameLine();
 
@@ -192,7 +193,8 @@ internal unsafe class RetainerListOverlay : Window
             }
 
             PluginToProcess = null;
-            DrawEventProviders.RetainerListTaskButtonsDraw.GetIfSubscribed()?.SendMessage();
+            try { DrawEventProviders.RetainerListTaskButtonsDraw.GetIfSubscribed()?.SendMessage(); }
+            catch(Exception ipcEx) { DrawEventProviders.RetainerListTaskButtonsDraw.ReportFailure(ApiConsts.OnRetainerListTaskButtonsDraw, ipcEx); }
             if(PluginToProcess != null)
             {
                 // Same unbounded shape as the two buttons above, and additionally driven by another

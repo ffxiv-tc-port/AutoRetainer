@@ -31,6 +31,16 @@ internal sealed class DrawEventProvider<T> where T : class, ICallGateProvider
         }
         return Provider.SubscriptionCount > 0 ? Provider : null;
     }
+
+    private bool FailureLogged;
+
+    /// <summary>送出時訂閱者擲出：只記第一次（每幀都在送）。呼叫端把 SendMessage 包在 try 裡、catch 交給這裡。</summary>
+    internal void ReportFailure(string endpoint, Exception e)
+    {
+        if(FailureLogged) return;
+        FailureLogged = true;
+        PluginLog.Information($"[IPC] A subscriber of {endpoint} threw while AutoRetainer was drawing ({e.GetType().Name}: {e.InnerException?.Message ?? e.Message}); AutoRetainer keeps drawing. Logged once.");
+    }
 }
 
 internal static class DrawEventProviders

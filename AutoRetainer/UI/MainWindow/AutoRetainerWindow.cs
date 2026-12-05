@@ -222,7 +222,8 @@ internal unsafe class AutoRetainerWindow : Window
             }
         }
 
-        DrawEventProviders.MainControlsDraw.GetIfSubscribed()?.SendMessage();
+        try { DrawEventProviders.MainControlsDraw.GetIfSubscribed()?.SendMessage(); }
+        catch(Exception ipcEx) { DrawEventProviders.MainControlsDraw.ReportFailure(ApiConsts.OnMainControlsDraw, ipcEx); }
 
         if(IPC.Suppressed)
         {

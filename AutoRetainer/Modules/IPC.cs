@@ -350,30 +350,49 @@ internal static class IPC
     internal static void FireSendRetainerToVentureEvent(string retainer)
     {
         Log($"Firing FireSendRetainerToVentureEvent for {retainer}");
-        Svc.PluginInterface.GetIpcProvider<string, object>(ApiConsts.OnSendRetainerToVenture).SendMessage(retainer);
+        SafeSend(ApiConsts.OnSendRetainerToVenture, () => Svc.PluginInterface.GetIpcProvider<string, object>(ApiConsts.OnSendRetainerToVenture).SendMessage(retainer));
     }
 
     internal static void FireRetainerPostprocessTaskRequestEvent(string retainer)
     {
         Log($"Firing FireRetainerPostprocessTaskRequestEvent for {retainer}");
-        Svc.PluginInterface.GetIpcProvider<string, object>(ApiConsts.OnRetainerAdditionalTask).SendMessage(retainer);
+        SafeSend(ApiConsts.OnRetainerAdditionalTask, () => Svc.PluginInterface.GetIpcProvider<string, object>(ApiConsts.OnRetainerAdditionalTask).SendMessage(retainer));
     }
 
     internal static void FireRetainerPostprocessEvent(string pluginName, string retainer)
     {
         Log($"Firing FireRetainerPostprocessEvent for {retainer} for plugin {pluginName}");
-        Svc.PluginInterface.GetIpcProvider<string, string, object>(ApiConsts.OnRetainerReadyForPostprocess).SendMessage(pluginName, retainer);
+        SafeSend(ApiConsts.OnRetainerReadyForPostprocess, () => Svc.PluginInterface.GetIpcProvider<string, string, object>(ApiConsts.OnRetainerReadyForPostprocess).SendMessage(pluginName, retainer));
     }
 
     internal static void FireCharacterPostprocessTaskRequestEvent()
     {
         Log($"Firing FireCharacterPostprocessTaskRequestEvent");
-        Svc.PluginInterface.GetIpcProvider<object>(ApiConsts.OnCharacterAdditionalTask).SendMessage();
+        SafeSend(ApiConsts.OnCharacterAdditionalTask, () => Svc.PluginInterface.GetIpcProvider<object>(ApiConsts.OnCharacterAdditionalTask).SendMessage());
     }
 
+    /// <remarks>送出失敗也照樣回來：呼叫端（收尾任務）在設鎖之後照舊等待，持鎖方真的不在了由 <see cref="PostprocessLockWatch"/> 代放。</remarks>
     internal static void FireCharacterPostprocessEvent(string pluginName)
     {
         Log($"Firing FireCharacterPostprocessEvent for plugin {pluginName}");
-        Svc.PluginInterface.GetIpcProvider<string, object>(ApiConsts.OnCharacterReadyForPostprocess).SendMessage(pluginName);
+        SafeSend(ApiConsts.OnCharacterReadyForPostprocess, () => Svc.PluginInterface.GetIpcProvider<string, object>(ApiConsts.OnCharacterReadyForPostprocess).SendMessage(pluginName));
+    }
+
+    private static readonly HashSet<string> SendFailureLogged = [];
+
+    /// <summary>對外廣播事件。Dalamud 對訂閱者不攔例外：一個訂閱者擲出，例外會回到這裡，排在它後面的訂閱者被跳過。
+    /// 契約：不讓別的插件的例外變成 AutoRetainer 的任務錯誤（任務錯誤＝整條佇列中止）；每個端點只記第一次。</summary>
+    internal static void SafeSend(string endpoint, Action send)
+    {
+        try
+        {
+            send();
+        }
+        catch(Exception e)
+        {
+            bool first;
+            lock(SendFailureLogged) first = SendFailureLogged.Add(endpoint);
+            if(first) PluginLog.Information($"[IPC] A subscriber of {endpoint} threw while AutoRetainer was sending the event ({e.GetType().Name}: {e.InnerException?.Message ?? e.Message}); AutoRetainer carries on, subscribers after it may have missed this event. Logged once per endpoint.");
+        }
     }
 }

@@ -85,7 +85,8 @@ public static unsafe class RetainerTable
                     ImGuiEx.Text(Lang.IconGil);
                     ImGui.PopFont();
                 }
-                postVentureTaskDraw?.SendMessage(data.CID, ret.Name);
+                try { postVentureTaskDraw?.SendMessage(data.CID, ret.Name); }
+                catch(Exception ipcEx) { DrawEventProviders.RetainerPostVentureTaskDraw.ReportFailure(ApiConsts.OnRetainerPostVentureTaskDraw, ipcEx); }
                 if(display.RetIconPlanner && adata.IsVenturePlannerActive())
                 {
                     ImGui.SameLine();

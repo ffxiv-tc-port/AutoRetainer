@@ -188,7 +188,8 @@ public static unsafe class RetainerConfig
             ImGui.EndPopup();
         }
         ImGui.Separator();
-        DrawEventProviders.RetainerSettingsDraw.GetIfSubscribed()?.SendMessage(data.CID, ret.Name);
+        try { DrawEventProviders.RetainerSettingsDraw.GetIfSubscribed()?.SendMessage(data.CID, ret.Name); }
+        catch(Exception ipcEx) { DrawEventProviders.RetainerSettingsDraw.ReportFailure(ApiConsts.OnRetainerSettingsDraw, ipcEx); }
         if(C.Verbose)
         {
             if(ImGui.Button(Loc.T("Fake ready")))
