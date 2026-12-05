@@ -508,6 +508,8 @@ internal static unsafe partial class MultiMode
 
     /// <summary>決定因背包讀不到而延後的那一段開始的時間；0＝目前沒有在等。</summary>
     private static long InventoryHoldSince;
+    private static bool InventoryHoldLongLogged;
+    private const long InventoryHoldLongMs = 30000;
 
     /// <summary>每一段「本來要下決定、但背包讀不到」只在結束時記一行，帶長度。</summary>
     private static void TrackInventoryHold(bool wouldDecide, bool readable)
@@ -515,7 +517,17 @@ internal static unsafe partial class MultiMode
         var now = Environment.TickCount64;
         if(wouldDecide && !readable)
         {
-            if(InventoryHoldSince == 0) InventoryHoldSince = now;
+            if(InventoryHoldSince == 0)
+            {
+                InventoryHoldSince = now;
+                InventoryHoldLongLogged = false;
+            }
+            else if(!InventoryHoldLongLogged && now - InventoryHoldSince >= InventoryHoldLongMs)
+            {
+                // 一直讀不到時「結束那一行」永遠不會出現；卡住要在 log 上看得見。
+                InventoryHoldLongLogged = true;
+                PluginLog.Information($"[MultiMode] Still holding character decisions: the inventory has been unreadable for {now - InventoryHoldSince} ms (logged once per stretch).");
+            }
             return;
         }
         if(InventoryHoldSince == 0) return;
