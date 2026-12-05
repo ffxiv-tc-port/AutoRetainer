@@ -317,6 +317,8 @@ internal static class IPC
     /// PluginEnabled＝鈴自動化已武裝（開著就會在鈴開啟時接手，含
     /// IPC.Suppressed 尊重）、MultiMode.Active＝多角色模式執行期狀態、
     /// TaskManager.IsBusy＝任務引擎正在執行。純暴露狀態。
+    /// 📌 不含稀有品繳交循環（循環直接取裝備、搬兵裝庫，不一定排進佇列）：要知道它在不在跑，另問
+    /// <c>AutoRetainer.PluginState.IsExpertDeliveryLoopRunning</c>。語意刻意不改（改了＝既有消費端行為改變）。
     /// </summary>
     /// <remarks>
     /// 🔑 這裡刻意<b>不</b>走 <see cref="IpcFrameworkGate"/>:把呼叫端的執行緒卡住,比讓它讀到差一幀的值糟得多。

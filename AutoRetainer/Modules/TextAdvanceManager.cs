@@ -8,7 +8,7 @@ internal static class TextAdvanceManager
     private static bool WasChanged = false;
 
     private static bool IsBusy => YieldRules.HoldTextAdvance(Utils.IsBusy, VoyageScheduler.Enabled, MultiMode.HoldsOtherAutomationForPanelResume,
-        MiniTA.WouldClickTalk, SchedulerMain.CharacterPostProcessLocked, PostprocessHomeReturn.IsRunning);
+        GCExpertDeliveryLoop.Running, MiniTA.WouldClickTalk, SchedulerMain.CharacterPostProcessLocked, PostprocessHomeReturn.IsRunning);
 
     /// <summary>true＝已經要求 TextAdvance 暫停（之後哪一次 Tick 看到不忙才解除）。</summary>
     internal static bool IsLocked => WasChanged;

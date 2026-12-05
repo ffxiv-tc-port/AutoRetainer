@@ -9,10 +9,11 @@ internal static class YieldRules
     internal static bool MiniTaClicksTalk(bool suppressed, bool queueBusy, bool atBell, bool schedulerEnabled, bool conditionWasEnabled)
         => !suppressed && (queueBusy || (atBell && (schedulerEnabled || conditionWasEnabled)));
 
-    /// <summary>收尾鎖持有中照舊放開（持鎖方自己要用它們）；收尾中替對方回房時例外。</summary>
-    internal static bool HoldTextAdvance(bool utilsBusy, bool voyageEnabled, bool panelResume, bool miniTaClicksTalk, bool postprocessLocked, bool homeReturnRunning)
-        => ((utilsBusy || voyageEnabled || panelResume || miniTaClicksTalk) && !postprocessLocked) || homeReturnRunning;
+    /// <summary>收尾鎖持有中照舊放開（持鎖方自己要用它們）；收尾中替對方回房時例外。
+    /// 稀有品繳交循環跑著的整段（含不排佇列、直接取裝備與搬兵裝庫的那幾步）也算。</summary>
+    internal static bool HoldTextAdvance(bool utilsBusy, bool voyageEnabled, bool panelResume, bool expertLoopRunning, bool miniTaClicksTalk, bool postprocessLocked, bool homeReturnRunning)
+        => ((utilsBusy || voyageEnabled || panelResume || expertLoopRunning || miniTaClicksTalk) && !postprocessLocked) || homeReturnRunning;
 
-    internal static bool HoldYesAlready(bool utilsBusy, bool voyageEnabled, bool panelResume, bool postprocessLocked, bool homeReturnRunning)
-        => ((utilsBusy || voyageEnabled || panelResume) && !postprocessLocked) || homeReturnRunning;
+    internal static bool HoldYesAlready(bool utilsBusy, bool voyageEnabled, bool panelResume, bool expertLoopRunning, bool postprocessLocked, bool homeReturnRunning)
+        => ((utilsBusy || voyageEnabled || panelResume || expertLoopRunning) && !postprocessLocked) || homeReturnRunning;
 }
