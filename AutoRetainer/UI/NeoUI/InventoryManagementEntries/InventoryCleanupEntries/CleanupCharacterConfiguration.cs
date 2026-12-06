@@ -42,7 +42,7 @@ public sealed unsafe class CleanupCharacterConfiguration : InventoryManagemenrBa
                 ImGuiEx.TextV(UIUtils.GetNameWithWorldCensored(characterData));
                 ImGui.TableNextColumn();
                 var plan = characterData.InventoryCleanupPlan == Guid.Empty ? null : FindPlan(characterData.InventoryCleanupPlan);
-                ImGui.SetNextItemWidth(200f);
+                ImGui.SetNextItemWidth(200f.Scale());
                 if(ImGui.BeginCombo("##chPlan", plan?.DisplayName ?? Loc.T("Default Plan"), ImGuiComboFlags.HeightLarge))
                 {
                     if(ImGui.Selectable(Loc.T("Default Plan"), plan == null)) characterData.InventoryCleanupPlan = Guid.Empty;

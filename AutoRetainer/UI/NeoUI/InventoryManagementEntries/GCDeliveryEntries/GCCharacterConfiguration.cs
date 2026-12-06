@@ -44,7 +44,7 @@ public sealed unsafe class GCCharacterConfiguration : InventoryManagemenrBase
                 ImGuiEx.TextV(UIUtils.GetNameWithWorldCensored(characterData));
                 ImGui.TableNextColumn();
                 var plan = characterData.ExchangePlan == Guid.Empty ? null : FindPlan(characterData.ExchangePlan);
-                ImGui.SetNextItemWidth(200f);
+                ImGui.SetNextItemWidth(200f.Scale());
                 if(ImGui.BeginCombo("##chPlan", plan?.DisplayName ?? Loc.T("Default Plan"), ImGuiComboFlags.HeightLarge))
                 {
                     if(ImGui.Selectable(Loc.T("Default Plan"), plan == null)) characterData.ExchangePlan = Guid.Empty;
@@ -63,7 +63,7 @@ public sealed unsafe class GCCharacterConfiguration : InventoryManagemenrBase
                 ImGuiEx.DragDropRepopulate(Loc.T("Plan"), plan?.GUID ?? Guid.Empty, ref characterData.ExchangePlan);
 
                 ImGui.TableNextColumn();
-                ImGui.SetNextItemWidth(150f);
+                ImGui.SetNextItemWidth(150f.Scale());
                 ImGuiEx.EnumCombo("##deliveryMode", ref characterData.GCDeliveryType, Loc.EnumNames<GCDeliveryType>());
                 ImGuiEx.DragDropRepopulate(Loc.T("Mode"), characterData.GCDeliveryType, ref characterData.GCDeliveryType);
 

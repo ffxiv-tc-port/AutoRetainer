@@ -16,7 +16,7 @@ public class MultiModeLockout : NeoUIEntry
     {
         ImGuiEx.TextV(Loc.T("For"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(150f);
+        ImGui.SetNextItemWidth(150f.Scale());
         ImGui.InputInt(Loc.T("hours..."), ref Num.ValidateRange(1, 10000));
         // 用 AllRegions() 而不是 Enum.GetValues<ExcelWorldHelper.Region>()——後者只有
         // JP/NA/EU/OC 四個具名列舉值,會漏掉台服(WorldDCGroupType.Region=8,無具名值),

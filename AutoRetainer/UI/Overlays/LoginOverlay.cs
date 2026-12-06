@@ -46,12 +46,12 @@ internal unsafe class LoginOverlay : Window
 
     private void DrawSearchBar()
     {
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(100f.Scale());
         ImGui.InputTextWithHint("##search", Loc.T("Search..."), ref Search, 50);
         if(ServiceAccounts.Length > 2)
         {
             ImGui.SameLine();
-            ImGui.SetNextItemWidth(100f);
+            ImGui.SetNextItemWidth(100f.Scale());
             ServiceAccountNames ??= ServiceAccounts.ToDictionary(x => x, x => x == -1 ? Loc.T("All service accounts") : $"{Loc.T("Service account ")}{x + 1}");
             ImGuiEx.Combo("##sacc", ref Ref<int>.Get("ServAcc", -1), ServiceAccounts, names: ServiceAccountNames);
         }

@@ -48,7 +48,7 @@ public static unsafe class InventoryManagementCommon
         ImGuiEx.Tooltip(Loc.T("Hold CTRL and click"));
         ImGuiEx.TreeNodeCollapsingHeader(Loc.T("Mass addition/removal"), () =>
         {
-            ImGui.SetNextItemWidth(200f);
+            ImGui.SetNextItemWidth(200f.Scale());
             if(ImGui.BeginCombo(Loc.T("Select Categories"), SelectedCategories.Count != 0 ? string.Format(Loc.T("{0} selected"), SelectedCategories.Count) : Loc.T("None selected"), ImGuiComboFlags.HeightLarge))
             {
                 if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Plus, Loc.T("All")))
@@ -86,9 +86,9 @@ public static unsafe class InventoryManagementCommon
 
             if(SelectedCategories.Count > 0)
             {
-                ImGui.SetNextItemWidth(200f);
+                ImGui.SetNextItemWidth(200f.Scale());
                 Modified |= ImGui.InputText(Loc.T("Filter by name"), ref ItemSearch, 100);
-                ImGui.SetNextItemWidth(200f);
+                ImGui.SetNextItemWidth(200f.Scale());
                 if(ImGui.BeginCombo(Loc.T("Select rarity"), Rarities.Any() ? $"{Rarities.Print()}" : Loc.T("Any rarity"), ImGuiComboFlags.HeightLarge))
                 {
                     foreach(var r in Enum.GetValues<ItemRarity>())
@@ -97,9 +97,9 @@ public static unsafe class InventoryManagementCommon
                     }
                     ImGui.EndCombo();
                 }
-                ImGui.SetNextItemWidth(200f);
+                ImGui.SetNextItemWidth(200f.Scale());
                 Modified |= ImGui.InputInt(Loc.T("Minimum item level"), ref ItemLevelMin);
-                ImGui.SetNextItemWidth(200f);
+                ImGui.SetNextItemWidth(200f.Scale());
                 Modified |= ImGui.InputInt(Loc.T("Maximum item level"), ref ItemLevelMax);
                 Modified |= ImGuiEx.Checkbox(Loc.T("Tradeable"), ref Tradeable);
 

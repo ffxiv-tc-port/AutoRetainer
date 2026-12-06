@@ -261,7 +261,7 @@ public sealed unsafe class ExchangeLists : InventoryManagemenrBase
                 }
                 if(!on) continue;
                 ImGui.SameLine();
-                ImGui.SetNextItemWidth(100f);
+                ImGui.SetNextItemWidth(100f.Scale());
                 if(ImGui.InputInt($"##sealCapKeep{cap}", ref keep, 0, 0)) plan.RemainingSealsByCap[cap] = Math.Clamp(keep, 0, cap);
             }
         }
@@ -291,7 +291,7 @@ public sealed unsafe class ExchangeLists : InventoryManagemenrBase
     private void DrawPlanSettingsButtons()
     {
         var plan = DrawnPlan;
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(100f.Scale());
         ImGui.InputInt(Loc.T("Seals to keep"), ref plan.RemainingSeals.ValidateRange(0, 70000), 0, 0);
         ImGuiEx.HelpMarker(Loc.T("This amount of seals will be kept after purchase list is executed. However, this value will be capped to be no more than 20000 seals less than maximum possible, according to character's rank. "));
         ImGui.SameLine();
@@ -308,7 +308,7 @@ public sealed unsafe class ExchangeLists : InventoryManagemenrBase
     {
         ImGui.Checkbox(Loc.T("Only Selected"), ref Ref<bool>.Get(DrawnOnlySelKey));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(100f.Scale());
         ImGuiEx.EnumCombo("##cat", ref SelectedCategory, names: Loc.EnumNames<GCExchangeCategoryTab>(), nullName: Loc.T("All Categories"));
         ImGuiEx.Tooltip(Loc.T("Category"));
     }
@@ -321,7 +321,7 @@ public sealed unsafe class ExchangeLists : InventoryManagemenrBase
             ImGui.InputTextWithHint("##filter2", Loc.T("Search..."), ref getFilter2(), 100);
         }, () =>
         {
-            ImGui.SetNextItemWidth(100f);
+            ImGui.SetNextItemWidth(100f.Scale());
             ImGuiEx.EnumCombo("##cat2", ref SelectedCategory2, names: Loc.EnumNames<GCExchangeCategoryTab>(), nullName: Loc.T("All Categories"));
             ImGuiEx.Tooltip(Loc.T("Category"));
         });

@@ -18,7 +18,7 @@ public class CharaOrder : NeoUIEntry
         .Widget(Loc.T(SharedText.CharacterSortingExplanation), (x) =>
         {
             ImGuiEx.TextWrapped(Loc.T(SharedText.CharacterSortingExplanation));
-            ImGui.SetNextItemWidth(150f);
+            ImGui.SetNextItemWidth(150f.Scale());
             ImGui.InputText(Loc.T("Search"), ref Search, 50);
             DragDrop.Begin();
             if(ImGui.BeginTable("CharaOrderTable", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.NoSavedSettings | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))

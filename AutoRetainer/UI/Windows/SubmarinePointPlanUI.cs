@@ -331,7 +331,7 @@ internal unsafe class SubmarinePointPlanUI : Window
             return;
         }
 
-        ImGui.SetNextItemWidth(200f * ImGuiHelpers.GlobalScale);
+        ImGui.SetNextItemWidth(200f.Scale());
         if(ImGui.InputTextWithHint("##stitemsearch", Loc.T("Item name"), ref ImportSearch, 100))
         {
             RebuildImportCandidates();

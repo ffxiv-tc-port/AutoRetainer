@@ -8,12 +8,12 @@ public class MultiModeFPSLimiter : NeoUIEntry
         .TextWrapped(Loc.T("FPS Limiter is only active when Multi Mode is enabled"))
         .Widget(Loc.T("Target frame rate when idling"), (x) =>
         {
-            ImGui.SetNextItemWidth(100f);
+            ImGui.SetNextItemWidth(100f.Scale());
             UIUtils.SliderIntFrameTimeAsFPS(x, ref C.TargetMSPTIdle, C.ExtraFPSLockRange ? 1 : 10);
         })
         .Widget(Loc.T("Target frame rate when operating"), (x) =>
         {
-            ImGui.SetNextItemWidth(100f);
+            ImGui.SetNextItemWidth(100f.Scale());
             UIUtils.SliderIntFrameTimeAsFPS(x, ref C.TargetMSPTRunning, C.ExtraFPSLockRange ? 1 : 20);
         })
         .Checkbox(Loc.T("Release FPS lock when game is active"), () => ref C.NoFPSLockWhenActive)

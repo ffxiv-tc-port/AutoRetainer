@@ -68,10 +68,10 @@ public class RetainersTab : NeoUIEntry
 
         ImGuiEx.TextV(Loc.T("By level:"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(100f.Scale());
         ImGui.DragInt("##minlevel", ref MassMinLevel, 0.1f);
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(100f.Scale());
         ImGui.DragInt("##maxlevel", ref MassMaxLevel, 0.1f);
         if(ImGuiEx.IconButtonWithText((FontAwesomeIcon)61543, Loc.T("Add retainers by level to selection")))
         {
@@ -91,7 +91,7 @@ public class RetainersTab : NeoUIEntry
 
         ImGuiEx.Text(Loc.T("Actions:"));
         ImGui.Separator();
-        ImGui.SetNextItemWidth(150f);
+        ImGui.SetNextItemWidth(150f.Scale());
         if(ImGui.BeginCombo("##ventureplans", SelectedVenturePlan?.Name ?? Loc.T("None selected"), (ImGuiComboFlags)8))
         {
             foreach(var plan in C.SavedPlans)
@@ -124,7 +124,7 @@ public class RetainersTab : NeoUIEntry
 
         ImGui.Separator();
 
-        ImGui.SetNextItemWidth(150f);
+        ImGui.SetNextItemWidth(150f.Scale());
         if(ImGui.BeginCombo("##entrustplans", SelectedEntrustPlan?.Name ?? Loc.T("None selected"), ImGuiComboFlags.HeightLarge))
         {
             foreach(var plan in C.EntrustPlans)
