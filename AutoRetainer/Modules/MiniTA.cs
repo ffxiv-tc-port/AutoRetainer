@@ -17,14 +17,16 @@ internal static unsafe class MiniTA
     //    (獨立訂閱 Framework.Update、排在任務佇列的 Tick 之前、無條件)。
 
     /// <summary>MiniTA 這一幀會替主佇列／排程點 Talk；<see cref="TextAdvanceManager"/> 的持鎖條件包含它。</summary>
-    internal static bool WouldClickTalk => YieldRules.MiniTaClicksTalk(IPC.Suppressed, P.TaskManager.IsBusy,
+    /// <remarks>壓制中只有「離開傳喚鈴」的收尾（<see cref="SuppressionChainAbort.CleanupActive"/>）會讓它點。</remarks>
+    internal static bool WouldClickTalk => YieldRules.MiniTaClicksTalk(IPC.Suppressed && !SuppressionChainAbort.CleanupActive, P.TaskManager.IsBusy,
         Svc.Condition[ConditionFlag.OccupiedSummoningBell], SchedulerMain.PluginEnabled, P.ConditionWasEnabled);
 
     internal static void Tick()
     {
-        if(!IPC.Suppressed)
+        var suppressed = IPC.Suppressed;
+        if(!suppressed || SuppressionChainAbort.CleanupActive)
         {
-            if(VoyageScheduler.Enabled)
+            if(!suppressed && VoyageScheduler.Enabled)
             {
                 ConfirmCutsceneSkip();
                 ConfirmRepair();
@@ -45,7 +47,7 @@ internal static unsafe class MiniTA
                     }
                 }
             }
-            if(C.SkipItemConfirmations && (P.TaskManager.IsBusy || AutoGCHandin.Operation))
+            if(!suppressed && C.SkipItemConfirmations && (P.TaskManager.IsBusy || AutoGCHandin.Operation))
             {
                 SkipItemConfirmations();
             }
