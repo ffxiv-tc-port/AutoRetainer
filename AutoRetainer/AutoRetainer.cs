@@ -110,7 +110,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
             FFXIVClientStructs.Interop.Generated.Addresses.Register();
             InteropGenerator.Runtime.Resolver.GetInstance.Resolve();
 #endif
-            PunishLibMain.Init(pi, Name, PunishOption.DefaultKoFi); // Default button
+            PunishLibMain.Init(pi, Name, new AboutPlugin());
             var cnt = FFXIVInstanceMonitor.GetFFXIVCNT();
             PluginLog.Information($"FFXIV instances: {cnt}");
             if(FFXIVInstanceMonitor.AcquireLock() || cnt <= 1)

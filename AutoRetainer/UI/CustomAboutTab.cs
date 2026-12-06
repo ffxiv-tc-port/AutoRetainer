@@ -68,15 +68,6 @@ namespace AutoRetainer.UI
                         UseShellExecute = true
                     });
                 }
-                ImGui.SameLine();
-                if(ImGui.Button(Loc.T("Donate to Puni.sh platform")))
-                {
-                    Process.Start(new ProcessStartInfo()
-                    {
-                        FileName = "https://ko-fi.com/spetsnaz",
-                        UseShellExecute = true
-                    });
-                }
             });
         }
     }

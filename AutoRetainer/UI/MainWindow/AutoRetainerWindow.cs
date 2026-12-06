@@ -5,7 +5,6 @@ using AutoRetainerAPI;
 using AutoRetainerAPI.Configuration;
 using Dalamud.Interface.Components;
 using ECommons.Configuration;
-using ECommons.Funding;
 using NightmareUI;
 
 namespace AutoRetainer.UI.MainWindow;
