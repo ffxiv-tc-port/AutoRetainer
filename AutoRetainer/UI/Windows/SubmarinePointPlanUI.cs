@@ -1,6 +1,7 @@
 ﻿using AutoRetainer.Modules.Voyage;
 using AutoRetainer.Modules.Voyage.VoyageCalculator;
 using AutoRetainerAPI.Configuration;
+using Dalamud.Interface.Utility.Raii;
 using ECommons.GameHelpers;
 using Lumina.Excel.Sheets;
 using Newtonsoft.Json;
@@ -68,7 +69,8 @@ internal unsafe class SubmarinePointPlanUI : Window
         }
         ImGuiEx.InputWithRightButtonsArea(Loc.T("SUPSelector"), () =>
         {
-            if(ImGui.BeginCombo("##supsel", SelectedPlanName, ImGuiComboFlags.HeightLarge))
+            using var combo = ImRaii.Combo("##supsel", SelectedPlanName, ImGuiComboFlags.HeightLarge);
+            if(combo)
             {
                 foreach(var x in C.SubmarinePointPlans)
                 {
@@ -77,7 +79,6 @@ internal unsafe class SubmarinePointPlanUI : Window
                         SelectedPlanGuid = x.GUID;
                     }
                 }
-                ImGui.EndCombo();
             }
         }, () =>
         {
@@ -219,7 +220,9 @@ internal unsafe class SubmarinePointPlanUI : Window
             [
                 delegate
                 {
-                    if(ImGui.BeginChild("col1"))
+                    // 委派外層的 Safe 會吞例外、接著照樣換欄：子視窗與停用區段要在例外回溯時就收掉。
+                    using var child = ImRaii.Child("col1");
+                    if(child)
                     {
                         foreach(var x in PointList)
                         {
@@ -230,19 +233,20 @@ internal unsafe class SubmarinePointPlanUI : Window
                                 continue;
                             }
                             var disabled = !SelectedPlan.GetMapId().EqualsAny(0u, x.MapId) || SelectedPlan.Points.Count >= 5 && !SelectedPlan.Points.Contains(x.RowId);
-                            if (disabled) ImGui.BeginDisabled();
-                            var cont = SelectedPlan.Points.Contains(x.RowId);
-                            if (ImGui.Selectable(x.Label, cont))
+                            using(ImRaii.Disabled(disabled))
                             {
-                                SelectedPlan.Points.Toggle(x.RowId);
+                                var cont = SelectedPlan.Points.Contains(x.RowId);
+                                if (ImGui.Selectable(x.Label, cont))
+                                {
+                                    SelectedPlan.Points.Toggle(x.RowId);
+                                }
                             }
-                            if (disabled) ImGui.EndDisabled();
                         }
                     }
-                    ImGui.EndChild();
                 }, delegate
                 {
-                    if(ImGui.BeginChild("Col2"))
+                    using var child = ImRaii.Child("Col2");
+                    if(child)
                     {
                         var map = SelectedPlan.GetMap();
                         if(map != null)
@@ -307,7 +311,6 @@ internal unsafe class SubmarinePointPlanUI : Window
                             SelectedPlan.Points.RemoveAt(toRem);
                         }
                     }
-                    ImGui.EndChild();
                 }
             ]);
         }
@@ -343,24 +346,31 @@ internal unsafe class SubmarinePointPlanUI : Window
 
         // 計畫裡已經有點位時要按住 CTRL 才按得下去 —— 匯入是整份覆寫，不是附加。
         var disabled = ImportItemId == 0;
-        if(disabled) ImGui.BeginDisabled();
-        var pressed = SelectedPlan.Points.Count > 0
-            ? ImGuiEx.ButtonCtrl(Loc.T("Import sectors"), Loc.T(" (Hold CTRL)"))
-            : ImGui.Button(Loc.T("Import sectors"));
-        if(disabled) ImGui.EndDisabled();
+        bool pressed;
+        using(ImRaii.Disabled(disabled))
+        {
+            pressed = SelectedPlan.Points.Count > 0
+                ? ImGuiEx.ButtonCtrl(Loc.T("Import sectors"), Loc.T(" (Hold CTRL)"))
+                : ImGui.Button(Loc.T("Import sectors"));
+        }
         if(pressed) RunSubmarineTrackerImport();
 
-        if(ImportCandidates.Count > 0 && ImGui.BeginListBox("##stitemlist", new Vector2(320f * ImGuiHelpers.GlobalScale, 90f * ImGuiHelpers.GlobalScale)))
+        if(ImportCandidates.Count > 0)
         {
             var picked = 0u;
-            foreach(var item in ImportCandidates)
+            using(var listBox = ImRaii.ListBox("##stitemlist", new Vector2(320f * ImGuiHelpers.GlobalScale, 90f * ImGuiHelpers.GlobalScale)))
             {
-                if(ImGui.Selectable($"{item.Name}##st{item.RowId}", item.RowId == ImportItemId))
+                if(listBox)
                 {
-                    picked = item.RowId;
+                    foreach(var item in ImportCandidates)
+                    {
+                        if(ImGui.Selectable($"{item.Name}##st{item.RowId}", item.RowId == ImportItemId))
+                        {
+                            picked = item.RowId;
+                        }
+                    }
                 }
             }
-            ImGui.EndListBox();
             if(picked != 0)
             {
                 ImportItemId = picked;

@@ -1,4 +1,5 @@
 ﻿using AutoRetainerAPI.Configuration;
+using Dalamud.Interface.Utility.Raii;
 using ECommons.ExcelServices;
 using ECommons.GameHelpers;
 
@@ -28,20 +29,22 @@ public sealed class VenturePlanner : Window
     public override void Draw()
     {
         ImGuiEx.SetNextItemFullWidth();
-        if(ImGui.BeginCombo("##selectRet", $"{Censor.Character(SelectedCharacter.Name, SelectedCharacter.World)} - {Censor.Retainer(SelectedRetainer.Name)} - {SelectedRetainer.Level} {ExcelJobHelper.GetJobNameById(SelectedRetainer.Job)}" ?? "Select a retainer...", ImGuiComboFlags.HeightLarge))
+        using(var combo = ImRaii.Combo("##selectRet", $"{Censor.Character(SelectedCharacter.Name, SelectedCharacter.World)} - {Censor.Retainer(SelectedRetainer.Name)} - {SelectedRetainer.Level} {ExcelJobHelper.GetJobNameById(SelectedRetainer.Job)}" ?? "Select a retainer...", ImGuiComboFlags.HeightLarge))
         {
-            foreach(var x in C.OfflineData.OrderBy(x => !C.NoCurrentCharaOnTop && x.CID == Player.CID ? 0 : 1))
+            if(combo)
             {
-                foreach(var r in x.RetainerData)
+                foreach(var x in C.OfflineData.OrderBy(x => !C.NoCurrentCharaOnTop && x.CID == Player.CID ? 0 : 1))
                 {
-                    if(ImGui.Selectable($"{Censor.Character(x.Name, x.World)} - {Censor.Retainer(r.Name)} - Lv{r.Level} {ExcelJobHelper.GetJobNameById(r.Job)}"))
+                    foreach(var r in x.RetainerData)
                     {
-                        SelectedRetainer = r;
-                        SelectedCharacter = x;
+                        if(ImGui.Selectable($"{Censor.Character(x.Name, x.World)} - {Censor.Retainer(r.Name)} - Lv{r.Level} {ExcelJobHelper.GetJobNameById(r.Job)}"))
+                        {
+                            SelectedRetainer = r;
+                            SelectedCharacter = x;
+                        }
                     }
                 }
             }
-            ImGui.EndCombo();
         }
 
         if(SelectedRetainer != null && SelectedCharacter != null)
@@ -94,22 +97,20 @@ public sealed class VenturePlanner : Window
                         ImGui.PushID(v.GUID);
                         {
                             var d = i == 0;
-                            if(d) ImGui.BeginDisabled();
+                            using var disabledScope = ImRaii.Disabled(d);
                             if(ImGui.ArrowButton("##up", ImGuiDir.Up))
                             {
                                 Safe(() => (adata.VenturePlan.List[i], adata.VenturePlan.List[i - 1]) = (adata.VenturePlan.List[i - 1], adata.VenturePlan.List[i]));
                             }
-                            if(d) ImGui.EndDisabled();
                         }
                         ImGui.SameLine();
                         {
                             var d = i == adata.VenturePlan.List.Count - 1;
-                            if(d) ImGui.BeginDisabled();
+                            using var disabledScope = ImRaii.Disabled(d);
                             if(ImGui.ArrowButton("##down", ImGuiDir.Down))
                             {
                                 Safe(() => (adata.VenturePlan.List[i], adata.VenturePlan.List[i + 1]) = (adata.VenturePlan.List[i + 1], adata.VenturePlan.List[i]));
                             }
-                            if(d) ImGui.EndDisabled();
                         }
                         ImGui.SameLine();
                         ImGuiEx.SetNextItemWidthScaled(100f);
@@ -147,37 +148,41 @@ public sealed class VenturePlanner : Window
                 if(C.SavedPlans.Count > 0)
                 {
                     ImGuiEx.SetNextItemFullWidth();
-                    if(ImGui.BeginCombo("##load", Loc.T("Load saved plan..."), ImGuiComboFlags.HeightLarge))
+                    using(var combo = ImRaii.Combo("##load", Loc.T("Load saved plan..."), ImGuiComboFlags.HeightLarge))
                     {
-                        int? toRem = null;
-                        for(var i = 0; i < C.SavedPlans.Count; i++)
+                        if(combo)
                         {
-                            var p = C.SavedPlans[i];
-                            ImGui.PushID(p.GUID);
-                            if(ImGui.Selectable(p.Name))
+                            int? toRem = null;
+                            for(var i = 0; i < C.SavedPlans.Count; i++)
                             {
-                                adata.VenturePlan = p.JSONClone();
-                                adata.VenturePlanIndex = 0;
-                            }
-                            if(ImGui.IsItemClicked(ImGuiMouseButton.Right))
-                            {
-                                ImGui.OpenPopup($"Context");
-                            }
-                            if(ImGui.BeginPopup($"Context"))
-                            {
-                                if(ImGui.Selectable(Loc.T("Delete plan")))
+                                var p = C.SavedPlans[i];
+                                ImGui.PushID(p.GUID);
+                                if(ImGui.Selectable(p.Name))
                                 {
-                                    toRem = i;
+                                    adata.VenturePlan = p.JSONClone();
+                                    adata.VenturePlanIndex = 0;
                                 }
-                                ImGui.EndPopup();
+                                if(ImGui.IsItemClicked(ImGuiMouseButton.Right))
+                                {
+                                    ImGui.OpenPopup($"Context");
+                                }
+                                using(var popup = ImRaii.Popup($"Context"))
+                                {
+                                    if(popup)
+                                    {
+                                        if(ImGui.Selectable(Loc.T("Delete plan")))
+                                        {
+                                            toRem = i;
+                                        }
+                                    }
+                                }
+                                ImGui.PopID();
                             }
-                            ImGui.PopID();
+                            if(toRem != null)
+                            {
+                                C.SavedPlans.RemoveAt(toRem.Value);
+                            }
                         }
-                        if(toRem != null)
-                        {
-                            C.SavedPlans.RemoveAt(toRem.Value);
-                        }
-                        ImGui.EndCombo();
                     }
                     //ImGui.Separator();
                 }
@@ -213,89 +218,90 @@ public sealed class VenturePlanner : Window
                 }
 
                 ImGuiEx.SetNextItemFullWidth();
-                if(ImGui.BeginCombo("##addVenture", Loc.T("Add venture..."), ImGuiComboFlags.HeightLarge))
+                using(var combo = ImRaii.Combo("##addVenture", Loc.T("Add venture..."), ImGuiComboFlags.HeightLarge))
                 {
-                    ImGuiEx.SetNextItemFullWidth();
-                    ImGui.InputTextWithHint("##search", Loc.T("Filter..."), ref search, 100);
-                    ImGuiEx.TextV(Loc.T("Level range:"));
-                    ImGui.SameLine();
-                    ImGuiEx.SetNextItemWidthScaled(50f);
-                    ImGui.DragInt("##minL", ref minLevel, 1, 1, Player.MaxLevel);
-                    ImGui.SameLine();
-                    ImGuiEx.Text($"-");
-                    ImGui.SameLine();
-                    ImGuiEx.SetNextItemWidthScaled(50f);
-                    ImGui.DragInt("##maxL", ref maxLevel, 1, 1, Player.MaxLevel);
-                    ImGuiEx.TextV(Loc.T("Unavailable ventures:"));
-                    ImGui.SameLine();
-                    ImGuiEx.SetNextItemFullWidth();
-                    ImGuiEx.EnumCombo("##unavail", ref C.UnavailableVentureDisplay, Loc.EnumNames<UnavailableVentureDisplay>());
-                    if(ImGui.BeginChild("##ventureCh", new(ImGui.GetContentRegionAvail().X, ImGuiHelpers.MainViewport.Size.Y / 3)))
+                    if(combo)
                     {
-                        if(ImGui.CollapsingHeader(VentureUtils.GetHuntingVentureName(SelectedRetainer.Job)))
+                        ImGuiEx.SetNextItemFullWidth();
+                        ImGui.InputTextWithHint("##search", Loc.T("Filter..."), ref search, 100);
+                        ImGuiEx.TextV(Loc.T("Level range:"));
+                        ImGui.SameLine();
+                        ImGuiEx.SetNextItemWidthScaled(50f);
+                        ImGui.DragInt("##minL", ref minLevel, 1, 1, Player.MaxLevel);
+                        ImGui.SameLine();
+                        ImGuiEx.Text($"-");
+                        ImGui.SameLine();
+                        ImGuiEx.SetNextItemWidthScaled(50f);
+                        ImGui.DragInt("##maxL", ref maxLevel, 1, 1, Player.MaxLevel);
+                        ImGuiEx.TextV(Loc.T("Unavailable ventures:"));
+                        ImGui.SameLine();
+                        ImGuiEx.SetNextItemFullWidth();
+                        ImGuiEx.EnumCombo("##unavail", ref C.UnavailableVentureDisplay, Loc.EnumNames<UnavailableVentureDisplay>());
+                        // BeginChild 回 false 也要 EndChild：Dispose 無條件收尾。
+                        using var child = ImRaii.Child("##ventureCh", new(ImGui.GetContentRegionAvail().X, ImGuiHelpers.MainViewport.Size.Y / 3));
+                        if(child)
                         {
-                            foreach(var item in VentureUtils.GetHunts(SelectedRetainer.Job).Where(x => search.IsNullOrEmpty() || x.GetVentureName().Contains(search, StringComparison.OrdinalIgnoreCase)).Where(x => x.RetainerLevel >= minLevel && x.RetainerLevel <= maxLevel))
+                            if(ImGui.CollapsingHeader(VentureUtils.GetHuntingVentureName(SelectedRetainer.Job)))
                             {
-                                var l = "";
-                                var r = "";
-                                bool Avail;
-                                if(Cache.TryGetValue(item.RowId, out var result))
+                                foreach(var item in VentureUtils.GetHunts(SelectedRetainer.Job).Where(x => search.IsNullOrEmpty() || x.GetVentureName().Contains(search, StringComparison.OrdinalIgnoreCase)).Where(x => x.RetainerLevel >= minLevel && x.RetainerLevel <= maxLevel))
                                 {
-                                    l = result.l;
-                                    r = result.r;
-                                    Avail = result.avail;
+                                    var l = "";
+                                    var r = "";
+                                    bool Avail;
+                                    if(Cache.TryGetValue(item.RowId, out var result))
+                                    {
+                                        l = result.l;
+                                        r = result.r;
+                                        Avail = result.avail;
+                                    }
+                                    else
+                                    {
+                                        item.GetFancyVentureName(SelectedCharacter, SelectedRetainer, out Avail, out l, out r);
+                                        Cache[item.RowId] = (l, r, Avail);
+                                    }
+                                    if(Avail || C.UnavailableVentureDisplay != UnavailableVentureDisplay.Hide)
+                                    {
+                                        var d = !Avail && C.UnavailableVentureDisplay != UnavailableVentureDisplay.Allow_selection;
+                                        using var disabledScope = ImRaii.Disabled(d);
+                                        var cur = ImGui.GetCursorPos();
+                                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(r).X);
+                                        ImGuiEx.Text(r);
+                                        ImGui.SetCursorPos(cur);
+                                        if(ImGui.Selectable(l, adata.VenturePlan.List.Any(x => x.ID == item.RowId), ImGuiSelectableFlags.DontClosePopups))
+                                        {
+                                            adata.VenturePlan.List.Add(new(item));
+                                            adata.VenturePlanIndex = 0;
+                                        }
+                                    }
                                 }
-                                else
+                            }
+                            if(ImGui.CollapsingHeader(VentureUtils.GetFieldExVentureName(SelectedRetainer.Job)))
+                            {
+                                foreach(var item in VentureUtils.GetFieldExplorations(SelectedRetainer.Job).Where(x => search.IsNullOrEmpty() || x.GetVentureName().Contains(search, StringComparison.OrdinalIgnoreCase)).Where(x => x.RetainerLevel >= minLevel && x.RetainerLevel <= maxLevel))
                                 {
-                                    item.GetFancyVentureName(SelectedCharacter, SelectedRetainer, out Avail, out l, out r);
-                                    Cache[item.RowId] = (l, r, Avail);
-                                }
-                                if(Avail || C.UnavailableVentureDisplay != UnavailableVentureDisplay.Hide)
-                                {
+                                    var name = item.GetFancyVentureName(SelectedCharacter, SelectedRetainer, out var Avail);
                                     var d = !Avail && C.UnavailableVentureDisplay != UnavailableVentureDisplay.Allow_selection;
-                                    if(d) ImGui.BeginDisabled();
-                                    var cur = ImGui.GetCursorPos();
-                                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(r).X);
-                                    ImGuiEx.Text(r);
-                                    ImGui.SetCursorPos(cur);
-                                    if(ImGui.Selectable(l, adata.VenturePlan.List.Any(x => x.ID == item.RowId), ImGuiSelectableFlags.DontClosePopups))
+                                    using var disabledScope = ImRaii.Disabled(d);
+                                    if(ImGui.Selectable(name, adata.VenturePlan.List.Any(x => x.ID == item.RowId), ImGuiSelectableFlags.DontClosePopups))
                                     {
                                         adata.VenturePlan.List.Add(new(item));
                                         adata.VenturePlanIndex = 0;
                                     }
-                                    if(d) ImGui.EndDisabled();
                                 }
                             }
-                        }
-                        if(ImGui.CollapsingHeader(VentureUtils.GetFieldExVentureName(SelectedRetainer.Job)))
-                        {
-                            foreach(var item in VentureUtils.GetFieldExplorations(SelectedRetainer.Job).Where(x => search.IsNullOrEmpty() || x.GetVentureName().Contains(search, StringComparison.OrdinalIgnoreCase)).Where(x => x.RetainerLevel >= minLevel && x.RetainerLevel <= maxLevel))
+                            ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, Vector2.Zero);
+                            if(ImGui.Button($"{Lang.CharDice}    {Loc.T("Quick Exploration")}", ImGuiHelpers.GetButtonSize("A") with { X = ImGui.GetContentRegionAvail().X }))
                             {
-                                var name = item.GetFancyVentureName(SelectedCharacter, SelectedRetainer, out var Avail);
-                                var d = !Avail && C.UnavailableVentureDisplay != UnavailableVentureDisplay.Allow_selection;
-                                if(d) ImGui.BeginDisabled();
-                                if(ImGui.Selectable(name, adata.VenturePlan.List.Any(x => x.ID == item.RowId), ImGuiSelectableFlags.DontClosePopups))
-                                {
-                                    adata.VenturePlan.List.Add(new(item));
-                                    adata.VenturePlanIndex = 0;
-                                }
-                                if(d) ImGui.EndDisabled();
+                                adata.VenturePlan.List.Add(new(VentureUtils.QuickExplorationID));
+                                adata.VenturePlanIndex = 0;
                             }
+                            ImGui.PopStyleVar();
                         }
-                        ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, Vector2.Zero);
-                        if(ImGui.Button($"{Lang.CharDice}    {Loc.T("Quick Exploration")}", ImGuiHelpers.GetButtonSize("A") with { X = ImGui.GetContentRegionAvail().X }))
-                        {
-                            adata.VenturePlan.List.Add(new(VentureUtils.QuickExplorationID));
-                            adata.VenturePlanIndex = 0;
-                        }
-                        ImGui.PopStyleVar();
-                        ImGui.EndChild();
                     }
-                    ImGui.EndCombo();
-                }
-                else
-                {
-                    Cache.Clear();
+                    else
+                    {
+                        Cache.Clear();
+                    }
                 }
 
                 var unwrappedCount = adata.EnablePlanner ? adata.VenturePlan.GetUnwrappedCount() : 0;

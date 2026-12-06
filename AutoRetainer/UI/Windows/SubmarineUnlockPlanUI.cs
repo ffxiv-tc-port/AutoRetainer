@@ -1,6 +1,7 @@
 ﻿using AutoRetainer.Modules.Voyage;
 using AutoRetainer.Modules.Voyage.VoyageCalculator;
 using AutoRetainerAPI.Configuration;
+using Dalamud.Interface.Utility.Raii;
 using ECommons.GameHelpers;
 using ECommons.Throttlers;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -87,7 +88,8 @@ internal unsafe class SubmarineUnlockPlanUI : Window
         C.SubmarineUnlockPlans.RemoveAll(x => x.Delete);
         ImGuiEx.InputWithRightButtonsArea(Loc.T("SUPSelector"), () =>
         {
-            if(ImGui.BeginCombo("##supsel", SelectedPlanName, ImGuiComboFlags.HeightLarge))
+            using var combo = ImRaii.Combo("##supsel", SelectedPlanName, ImGuiComboFlags.HeightLarge);
+            if(combo)
             {
                 foreach(var x in C.SubmarineUnlockPlans)
                 {
@@ -96,7 +98,6 @@ internal unsafe class SubmarineUnlockPlanUI : Window
                         SelectedPlanGuid = x.GUID;
                     }
                 }
-                ImGui.EndCombo();
             }
         }, () =>
         {
@@ -205,7 +206,9 @@ internal unsafe class SubmarineUnlockPlanUI : Window
                     Svc.Chat.Print(Loc.T("Here is the list of all points that can be unlocked. Whenever a plugin needs to select something to unlock, a first available destination will be chosen from this list. Please note that you can NOT simply specify end point of unlocking, you need to select ALL destinations on your way."));
                 }
             });
-            if(ImGui.BeginChild("Plan"))
+            // 子視窗、表格與停用區段一律用 ImRaii：例外回溯時也會收尾，不留給其他插件。
+            using var child = ImRaii.Child("Plan");
+            if(child)
             {
                 if(!IsSubDataAvail())
                 {
@@ -220,49 +223,52 @@ internal unsafe class SubmarineUnlockPlanUI : Window
                 ImGui.Checkbox(Loc.T("Also explore unlocked-but-unexplored points (global)"), ref C.UnlockRouteAlsoExploreUnexplored);
                 ImGuiEx.HelpMarker(Loc.T("Applies to all unlock plans. Unlock mode only visits points needed to unlock others, so terminal points get unlocked but never explored (checkmarked). With this on, unlocked-but-unexplored points are put on the list as well, until every point is explored."));
                 // 順序開關：只有上面那個開著時才有意義，所以關著時整個 disable。
-                ImGui.BeginDisabled(!C.UnlockRouteAlsoExploreUnexplored);
-                ImGui.Checkbox(Loc.T("Finish the current map before opening new points (global)"), ref C.UnlockRouteExploreBeforeUnlock);
-                ImGui.EndDisabled();
+                using(ImRaii.Disabled(!C.UnlockRouteAlsoExploreUnexplored))
+                {
+                    ImGui.Checkbox(Loc.T("Finish the current map before opening new points (global)"), ref C.UnlockRouteExploreBeforeUnlock);
+                }
                 ImGuiEx.HelpMarker(Loc.T("Applies to all unlock plans. On: on the map a voyage is locked to, points that are already unlocked but not yet explored are picked BEFORE points that would unlock something new, so one map gets finished before the submarine moves on to the next one. Once that map is fully explored the list moves on to the next map by itself, so it cannot get stuck. Off: the old behaviour, new points first and unexplored points only when there is nothing left to unlock."));
                 // 「現在是哪一種順序」要在列上看得見，不要只藏在 tooltip 裡。
                 ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, $"{Loc.T("Current order: ")}{(!C.UnlockRouteAlsoExploreUnexplored ? Loc.T("new points only (unexplored points are never visited)") : C.UnlockRouteExploreBeforeUnlock ? Loc.T("unlocked-but-unexplored on this map → new points") : Loc.T("new points → unlocked-but-unexplored"))}");
-                if(ImGui.BeginTable("##planTable", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+                using(var table = ImRaii.Table("##planTable", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
                 {
-                    ImGui.TableSetupColumn(Loc.T("Zone"), ImGuiTableColumnFlags.WidthStretch);
-                    ImGui.TableSetupColumn(Loc.T("Map"));
-                    ImGui.TableSetupColumn(Loc.T("Unlocked by"));
-                    ImGui.TableHeadersRow();
-                    foreach(var x in Unlocks.PointToUnlockPoint)
+                    if(table)
                     {
-                        if(x.Value.Point < 9000)
+                        ImGui.TableSetupColumn(Loc.T("Zone"), ImGuiTableColumnFlags.WidthStretch);
+                        ImGui.TableSetupColumn(Loc.T("Map"));
+                        ImGui.TableSetupColumn(Loc.T("Unlocked by"));
+                        ImGui.TableHeadersRow();
+                        foreach(var x in Unlocks.PointToUnlockPoint)
                         {
-                            ImGui.PushID($"{x.Key}");
-                            ImGui.TableNextRow();
-                            ImGui.TableNextColumn();
-                            var data = Svc.Data.GetExcelSheet<SubmarineExploration>().GetRowOrDefault(x.Key);
-                            if(data != null)
+                            if(x.Value.Point < 9000)
                             {
-                                try
+                                ImGui.PushID($"{x.Key}");
+                                ImGui.TableNextRow();
+                                ImGui.TableNextColumn();
+                                var data = Svc.Data.GetExcelSheet<SubmarineExploration>().GetRowOrDefault(x.Key);
+                                if(data != null)
                                 {
-                                    var col = IsMapUnlocked(x.Key);
-                                    ImGuiEx.CollectionCheckbox($"{data?.FancyDestination()}", x.Key, SelectedPlan.ExcludedRoutes, true);
-                                    if(col) ImGui.PushStyleColor(ImGuiCol.Text, ImGuiColors.ParsedGreen);
-                                    if(col) ImGui.PopStyleColor();
-                                    ImGui.TableNextColumn();
-                                    ImGuiEx.TextV($"{data?.Map.ValueNullable?.Name}");
-                                    ImGui.TableNextColumn();
-                                    var notEnabled = !SelectedPlan.ExcludedRoutes.Contains(x.Key) && SelectedPlan.ExcludedRoutes.Contains(x.Value.Point);
-                                    ImGuiEx.TextV(notEnabled ? ImGuiColors.DalamudRed : null, $"{Svc.Data.GetExcelSheet<SubmarineExploration>().GetRowOrDefault(x.Value.Point)?.FancyDestination()}");
+                                    try
+                                    {
+                                        var col = IsMapUnlocked(x.Key);
+                                        ImGuiEx.CollectionCheckbox($"{data?.FancyDestination()}", x.Key, SelectedPlan.ExcludedRoutes, true);
+                                        if(col) ImGui.PushStyleColor(ImGuiCol.Text, ImGuiColors.ParsedGreen);
+                                        if(col) ImGui.PopStyleColor();
+                                        ImGui.TableNextColumn();
+                                        ImGuiEx.TextV($"{data?.Map.ValueNullable?.Name}");
+                                        ImGui.TableNextColumn();
+                                        var notEnabled = !SelectedPlan.ExcludedRoutes.Contains(x.Key) && SelectedPlan.ExcludedRoutes.Contains(x.Value.Point);
+                                        ImGuiEx.TextV(notEnabled ? ImGuiColors.DalamudRed : null, $"{Svc.Data.GetExcelSheet<SubmarineExploration>().GetRowOrDefault(x.Value.Point)?.FancyDestination()}");
+                                    }
+                                    catch(Exception e)
+                                    {
+                                        e.Log();
+                                    }
                                 }
-                                catch(Exception e)
-                                {
-                                    e.Log();
-                                }
+                                ImGui.PopID();
                             }
-                            ImGui.PopID();
                         }
                     }
-                    ImGui.EndTable();
                 }
                 if(ImGui.CollapsingHeader(Loc.T("Display current point exploration order")))
                 {
@@ -275,7 +281,6 @@ internal unsafe class SubmarineUnlockPlanUI : Window
                     ImGuiEx.Text(SelectedPlan.GetPrioritizedPointList().Select(x => $"{(explorationSheet.TryGetRow(x.point, out var row) ? row.Destination.ToString() : $"?{x.point}")} ({x.justification})").Join("\n"));
                 }
             }
-            ImGui.EndChild();
         }
     }
 }
