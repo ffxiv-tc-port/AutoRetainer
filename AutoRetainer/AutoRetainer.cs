@@ -603,6 +603,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
         //    看到的都已經是「這一幀掃過、該解除的都解除了」的守衛狀態。
         MultiModeDtr.Tick();
         MultiMode.TickRestoreAfterReload();
+        MultiMode.TickDeferredAutoStart();
         // 🔴 必須在下面兩個消費端(SchedulerMain.Tick 與僱員感知自動開鈴)之前、而且**無條件**跑,
         //    這樣兩邊看到的是同一幀的同一個答案,而且「開始讓路／恢復」兩個邊緣都各印得到一行。
         SchedulerMain.UpdateRetainerAutomationDeferral();

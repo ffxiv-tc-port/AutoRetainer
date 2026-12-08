@@ -41,6 +41,7 @@ internal static unsafe partial class MultiMode
             changed = enabled != value;
             enabled = value;
             restoreAfterReloadPending = false;
+            autoStartEnablePending = false;
             if(changed) RecordChangeLocked(value, cause, source);
         }
         if(changed) PluginLog.Information($"[AutoRetainer] 多角色模式{(value ? "開啟" : "關閉")}（來源：{source}）");
@@ -559,25 +560,45 @@ internal static unsafe partial class MultiMode
             }), "AutoStart.CountdownNotification");
             P.TaskManager.EnqueueDelay(1000);
         }
+        // 兩步共用的狀態只活在這一次排程裡（除錯頁可以再排一次）。
+        AutoLoginOutcome? outcome = null;
+        long startedAt = 0;
+        OfflineCharacterData data = null;
+        string detail = null;
         P.TaskManager.Enqueue(() =>
         {
-            if(C.AutoLogin != "")
+            try
             {
-                OfflineCharacterData data;
-                if(C.AutoLogin == "~")
+                if(C.AutoLogin == "")
                 {
-                    data = C.OfflineData.Where(x => !x.IsLockedOut()).FirstOrDefault(s => s.CID == C.LastLoggedInChara);
+                    outcome = AutoLoginOutcome.Skipped;
+                    return true;
                 }
-                else
+                if(Svc.ClientState.IsLoggedIn)
                 {
-                    data = C.OfflineData.Where(x => !x.IsLockedOut()).First(s => $"{s.Name}@{s.World}" == C.AutoLogin);
+                    outcome = AutoLoginOutcome.AlreadyLoggedIn;
+                    return true;
                 }
-                if(data == null) return true;
+                if(startedAt == 0)
+                {
+                    startedAt = Environment.TickCount64;
+                    if(!TryResolveAutoLoginCharacter(out data, out detail))
+                    {
+                        outcome = AutoLoginOutcome.CharacterUnavailable;
+                        return true;
+                    }
+                    if(data == null)
+                    {
+                        outcome = AutoLoginOutcome.Skipped;
+                        return true;
+                    }
+                }
                 if(Utils.CanAutoLoginFromTaskManager())
                 {
                     MultiMode.Relog(data, out var error, RelogReason.Command, true, MultiModeChangeCause.AutoRetainer);
                     if(error == "")
                     {
+                        outcome = AutoLoginOutcome.LoginQueued;
                         return true;
                     }
                     else
@@ -585,20 +606,110 @@ internal static unsafe partial class MultiMode
                         DuoLog.Error($"Error during auto login: {error}");
                     }
                 }
+                if(AutoStartRules.WaitExpired(startedAt, Environment.TickCount64))
+                {
+                    outcome = AutoLoginOutcome.GaveUp;
+                    detail = Utils.DescribeAutoLoginBlockers();
+                    return true;
+                }
                 return false;
             }
-            else
+            catch(Exception e)
             {
+                // 擲出去會讓任務佇列整條中止，連後面的開啟多角色模式一起丟掉。
+                PluginLog.Error($"[AutoStart] 自動登入這一步擲了例外，改走略過：{e}");
+                outcome = AutoLoginOutcome.Failed;
+                detail = e.Message;
                 return true;
             }
-        }, "AutoStart.AutoLogin");
+        }, "AutoStart.AutoLogin", new(timeLimitMS: AutoStartRules.LoginTaskSafetyLimitMs, abortOnTimeout: false));
         P.TaskManager.Enqueue(() =>
         {
-            if(C.MultiAutoStart)
+            // null＝保險上限到了、那一步被任務佇列跳過。
+            var result = outcome ?? AutoLoginOutcome.GaveUp;
+            var timing = AutoStartRules.DecideMultiAutoStart(C.MultiAutoStart, result, Svc.ClientState.IsLoggedIn);
+            if(timing == MultiAutoStartTiming.Now)
             {
-                SetEnabled(true, "遊戲啟動時自動開啟（MultiAutoStart）", MultiModeChangeCause.AutoRetainer);
-                BailoutManager.IsLogOnTitleEnabled = true;
+                EnableMultiModeOnBoot();
+            }
+            else if(timing == MultiAutoStartTiming.WhenSafe)
+            {
+                lock(EnabledLock) autoStartEnablePending = true;
+            }
+            if(AutoStartRules.ShouldNotify(result))
+            {
+                NotifyAutoLoginSkipped(result, timing, startedAt == 0 ? 0 : Environment.TickCount64 - startedAt, detail);
             }
         }, "AutoStart.EnableMultiMode");
+    }
+
+    /// <summary>true＝沒有不能登入的問題（<paramref name="data"/> 為 null＝「上次登入的角色」查不到，照舊靜默略過）；false＝指定的角色不在清單或被鎖。</summary>
+    private static bool TryResolveAutoLoginCharacter(out OfflineCharacterData data, out string problem)
+    {
+        problem = null;
+        if(C.AutoLogin == "~")
+        {
+            data = C.OfflineData.Where(x => !x.IsLockedOut()).FirstOrDefault(s => s.CID == C.LastLoggedInChara);
+            return true;
+        }
+        data = C.OfflineData.Where(x => !x.IsLockedOut()).FirstOrDefault(s => $"{s.Name}@{s.World}" == C.AutoLogin);
+        if(data != null) return true;
+        problem = C.OfflineData.Any(s => $"{s.Name}@{s.World}" == C.AutoLogin) ? "角色被鎖定" : "角色不在角色清單裡";
+        return false;
+    }
+
+    private static void EnableMultiModeOnBoot()
+    {
+        SetEnabled(true, "遊戲啟動時自動開啟（MultiAutoStart）", MultiModeChangeCause.AutoRetainer);
+        BailoutManager.IsLogOnTitleEnabled = true;
+    }
+
+    /// <summary>
+    /// 自動登入沒排上、角色也還沒登入時延後開啟多角色模式。只在持有 <see cref="EnabledLock"/> 時寫；
+    /// 任何 <see cref="SetEnabled"/> 都會清掉它（使用者或別的插件已經自己決定了開關）。
+    /// </summary>
+    private static volatile bool autoStartEnablePending;
+
+    /// <summary>每幀呼叫（框架執行緒）。</summary>
+    internal static void TickDeferredAutoStart()
+    {
+        if(!autoStartEnablePending) return;
+        if(!C.MultiAutoStart)
+        {
+            lock(EnabledLock) autoStartEnablePending = false;
+            PluginLog.Information("[AutoStart] 延後中的「遊戲啟動時開啟多角色模式」已取消：設定被關掉了。");
+            return;
+        }
+        var loggedIn = Svc.ClientState.IsLoggedIn;
+        if(!loggedIn && !Utils.CanAutoLogin()) return;
+        lock(EnabledLock) autoStartEnablePending = false;
+        PluginLog.Information($"[AutoStart] 延後的多角色模式開啟時機到了：{(loggedIn ? "角色已登入" : "標題畫面就緒且佇列空")}。");
+        EnableMultiModeOnBoot();
+    }
+
+    private static void NotifyAutoLoginSkipped(AutoLoginOutcome outcome, MultiAutoStartTiming timing, long waitedMs, string detail)
+    {
+        var what = outcome switch
+        {
+            AutoLoginOutcome.GaveUp => string.Format(Loc.T("the title screen was not ready after {0} seconds, so auto-login was skipped."), waitedMs / 1000),
+            AutoLoginOutcome.CharacterUnavailable => string.Format(Loc.T("{0} is not on the character list or is locked out, so auto-login was skipped."), Censor.Character(C.AutoLogin)),
+            _ => Loc.T("an error occurred, so auto-login was skipped (details are in the log)."),
+        };
+        var multi = timing switch
+        {
+            MultiAutoStartTiming.Now => Loc.T("Multi Mode was turned on as configured."),
+            MultiAutoStartTiming.WhenSafe => Loc.T("Multi Mode will turn on as configured once you log in, or once the title screen is ready (it then logs in by itself)."),
+            _ => Loc.T("\"Enable Multi Mode on Game Boot\" is off, so Multi Mode stays off."),
+        };
+        var text = string.Format(Loc.T("Auto-login on game boot: {0} {1}"), what, multi);
+        Svc.Chat.Print(text);
+        // 標題畫面看不到聊天視窗，另跳一則通知。
+        Svc.NotificationManager.AddNotification(new()
+        {
+            Content = text,
+            Type = NotificationType.Warning,
+            InitialDuration = TimeSpan.FromSeconds(15),
+        });
+        PluginLog.Information($"[AutoStart] 遊戲啟動時自動登入略過：{outcome}，等了 {waitedMs}ms，{detail ?? "-"}；多角色模式：{timing}。");
     }
 }

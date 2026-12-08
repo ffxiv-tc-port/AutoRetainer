@@ -592,6 +592,38 @@ public static unsafe partial class Utils
             && !TryGetAddonByName<AtkUnitBase>("TitleConnect", out _);
     }
 
+    /// <summary>列出 <see cref="CanAutoLoginFromTaskManager"/> 此刻沒過的條件（同一組條件，改一邊要改另一邊）。只給 log 用，會配置。</summary>
+    internal static string DescribeAutoLoginBlockers()
+    {
+        var failed = new List<string>();
+        if(Svc.ClientState.IsLoggedIn) failed.Add("已登入");
+        if(Svc.Condition.Any()) failed.Add($"Condition 非空=[{string.Join(",", Svc.Condition.AsReadOnlySet())}]");
+        if(!TryGetAddonByName<AtkUnitBase>("_TitleMenu", out var title))
+        {
+            failed.Add("_TitleMenu 不在");
+        }
+        else if(!IsAddonReady(title))
+        {
+            failed.Add($"_TitleMenu 未就緒（IsVisible={title->IsVisible}）");
+        }
+        else
+        {
+            var node7 = GetNodeSafe(&title->UldManager, 7);
+            var node3 = GetNodeSafe(&title->UldManager, 3);
+            if(node7 == null || node3 == null) failed.Add("_TitleMenu 節點 7／3 取不到");
+            else
+            {
+                if(!node7->IsVisible()) failed.Add("_TitleMenu 節點 7 不可見");
+                if(node3->Color.A != 0xFF) failed.Add($"_TitleMenu 節點 3 透明度 {node3->Color.A}");
+            }
+        }
+        if(TryGetAddonByName<AtkUnitBase>("TitleDCWorldMap", out _)) failed.Add("TitleDCWorldMap 開著");
+        if(TryGetAddonByName<AtkUnitBase>("TitleConnect", out _)) failed.Add("TitleConnect 開著");
+        // 不是條件，只幫忙分辨「標題畫面慢」與「玩家已經自己點進角色選擇」。
+        var charaSelect = TryGetAddonByName<AtkUnitBase>("_CharaSelectListMenu", out _) ? "，角色選擇清單開著" : "";
+        return failed.Count == 0 ? $"就緒條件此刻全過{charaSelect}" : $"沒過的就緒條件：{string.Join("、", failed)}{charaSelect}";
+    }
+
     internal static DateTime DateFromTimeStamp(uint timeStamp)
     {
         const long timeFromEpoch = 62135596800;

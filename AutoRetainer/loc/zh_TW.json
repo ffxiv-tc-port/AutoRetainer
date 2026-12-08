@@ -1237,5 +1237,12 @@
   "Stopped: this handin round delivered nothing - the gear is still in the bags, so the loop neither reports success nor starts another round.": "已停止：這一輪繳交一件都沒交出去，裝備還在背包裡，所以不回報完成，也不再跑下一輪。",
   "AutoRetainer: {0} was unloaded while AutoRetainer was waiting for its character postprocess; stopped waiting and continuing.": "AutoRetainer：{0} 在 AutoRetainer 等它做角色收尾時被卸載了；已停止等待，繼續往下做。",
   "Run once and return: continuing after AutoRetainer was reloaded (back to {0} when done).": "跑一輪就回來：AutoRetainer 重新載入後接著跑（做完後換回 {0}）。",
-  "AutoRetainer: another plugin is using AutoRetainer; automatic submarine dispatch will start after it finishes.": "AutoRetainer：別的插件正在使用 AutoRetainer，潛水艇自動派遣等它結束再開。"
+  "AutoRetainer: another plugin is using AutoRetainer; automatic submarine dispatch will start after it finishes.": "AutoRetainer：別的插件正在使用 AutoRetainer，潛水艇自動派遣等它結束再開。",
+  "Auto-login on game boot: {0} {1}": "遊戲啟動時自動登入：{0}{1}",
+  "the title screen was not ready after {0} seconds, so auto-login was skipped.": "等了 {0} 秒標題畫面仍未就緒，已略過自動登入。",
+  "{0} is not on the character list or is locked out, so auto-login was skipped.": "{0} 不在角色清單裡或已被鎖定，已略過自動登入。",
+  "an error occurred, so auto-login was skipped (details are in the log).": "發生錯誤，已略過自動登入（詳情在 log）。",
+  "Multi Mode was turned on as configured.": "多角色模式已照設定開啟。",
+  "Multi Mode will turn on as configured once you log in, or once the title screen is ready (it then logs in by itself).": "多角色模式會在你登入角色後，或標題畫面就緒時照設定開啟（標題畫面就緒時會自行登入）。",
+  "\"Enable Multi Mode on Game Boot\" is off, so Multi Mode stays off.": "沒有勾選「遊戲啟動時啟用多角色模式」，多角色模式維持關閉。"
 }
