@@ -42,13 +42,6 @@ public sealed unsafe class ExpertDeliveryLoop : InventoryManagemenrBase
 
     public override void Draw()
     {
-        ImGuiEx.TextWrapped(Loc.T("""
-            Retrieves gear from the retainers you select, hands it in at the Grand Company, and repeats until the retainers have nothing left.
-
-            This only ever runs while you press the button below - nothing starts it automatically.
-            """));
-        ImGui.Separator();
-
         DrawControls();
         ImGui.Separator();
         DrawSettings();
@@ -84,6 +77,11 @@ public sealed unsafe class ExpertDeliveryLoop : InventoryManagemenrBase
         {
             ImGuiEx.Text(Loc.T("Idle"));
         }
+        HelpFold.Draw(Loc.T("""
+            Retrieves gear from the retainers you select, hands it in at the Grand Company, and repeats until the retainers have nothing left.
+
+            This only ever runs while you press the button below - nothing starts it automatically.
+            """));
 
         // ⚠️ 讀不到的東西畫「?」不要畫 0 —— 把「不知道」顯示成 0 會直接誤導。-1＝讀不到。
         var freeSlots = Player.Available ? Utils.GetInventoryFreeSlotCount() : -1;
@@ -242,7 +240,7 @@ public sealed unsafe class ExpertDeliveryLoop : InventoryManagemenrBase
 
         ImGui.Separator();
         ImGuiEx.Text(ImGuiColors.DalamudWhite, Loc.T("Where to go"));
-        ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, Loc.T("Pick destinations from your Lifestream teleport panel favourites. This is the reliable way: a favourite is a place you have already starred, so travelling there cannot wander off to some other city the way a generic travel command can."));
+        ImGuiEx.HelpMarker(Loc.T("Pick destinations from your Lifestream teleport panel favourites. This is the reliable way: a favourite is a place you have already starred, so travelling there cannot wander off to some other city the way a generic travel command can."));
 
         DrawFavoritePicker(Loc.T("Summoning bell destination"),
             ref C.ExpertDeliveryLoopBellFavoriteId, ref C.ExpertDeliveryLoopBellFavoriteSub, ref C.ExpertDeliveryLoopBellFavoriteName);
@@ -464,6 +462,7 @@ public sealed unsafe class ExpertDeliveryLoop : InventoryManagemenrBase
     {
         ImGui.Separator();
         ImGuiEx.Text(ImGuiColors.DalamudWhite, Loc.T("Destinations for this character"));
+        ImGuiEx.HelpMarker(Loc.T("Leave these unset to use the destinations chosen above. Set them when this character needs different ones - most often because its Grand Company is in another city. You can only set them while logged in on the character, because the favourite list comes from that character's own teleport panel."));
 
         if(!Player.Available)
         {
@@ -471,7 +470,6 @@ public sealed unsafe class ExpertDeliveryLoop : InventoryManagemenrBase
             return;
         }
 
-        ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey, Loc.T("Leave these unset to use the destinations chosen above. Set them when this character needs different ones - most often because its Grand Company is in another city. You can only set them while logged in on the character, because the favourite list comes from that character's own teleport panel."));
 
         var conf = GCExpertDeliveryLoop.GetCharacterConfig(Player.CID, false);
         var bellId = conf?.BellFavoriteId ?? 0u;

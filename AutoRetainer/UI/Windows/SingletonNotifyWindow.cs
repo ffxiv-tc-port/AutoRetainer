@@ -3,7 +3,7 @@ public class SingletonNotifyWindow : NotifyWindow
 {
     private bool IAmIdiot = false;
     private WindowSystem ws;
-    public SingletonNotifyWindow() : base("AutoRetainer - warning!")
+    public SingletonNotifyWindow() : base(Loc.T("AutoRetainer - warning!") + "###AutoRetainer - warning!")
     {
         IsOpen = true;
         ws = new();

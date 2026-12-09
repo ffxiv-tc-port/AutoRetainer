@@ -122,6 +122,8 @@ public unsafe class AutoRetainer : IDalamudPlugin
                 var shouldCreateWindow = !EzConfig.LoadConfiguration<Config>(EzConfig.DefaultSerializationFactory.DefaultConfigFileName).No2ndInstanceNotify;
                 if(shouldCreateWindow)
                 {
+                    // 這條路不會跑 Load()，警告視窗要的譯文表在這裡先載。
+                    Loc.Load(Svc.ClientState.ClientLanguage);
                     new SingletonNotifyWindow();
                 }
                 else

@@ -13,8 +13,8 @@ public class EntrustManager : InventoryManagemenrBase
 
     public override void Draw()
     {
-        ImGuiEx.TextWrapped(Loc.T("Use advanced entrust manager to entrust specific items to specific retainers. In this window you can configure specific plans; then, you can assign entrust plans to your retainers in retainer configuration window."));
         ImGui.Checkbox(Loc.T("Enable"), ref C.EnableEntrustManager);
+        HelpFold.Draw(Loc.T("Use advanced entrust manager to entrust specific items to specific retainers. In this window you can configure specific plans; then, you can assign entrust plans to your retainers in retainer configuration window."));
         ImGui.Checkbox(Loc.T("Output entrusted items into chat"), ref C.EnableEntrustChat);
         ImGui.SetNextItemWidth(150f.Scale());
         ImGuiEx.SliderInt(Loc.T("Entrust interval, ms"), ref C.EntrustIntervalMS.ValidateRange(50, 1000), 50, 1000);
