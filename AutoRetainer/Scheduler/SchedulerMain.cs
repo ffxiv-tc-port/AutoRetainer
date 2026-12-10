@@ -489,6 +489,7 @@ internal static unsafe partial class SchedulerMain
             adata.VenturePlanIndex++;
         }
 
+        TempCollectSession.NoteDecision(retainer, action);
         return action;
     }
 

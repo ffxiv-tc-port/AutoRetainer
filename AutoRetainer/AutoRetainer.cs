@@ -609,6 +609,8 @@ public unsafe class AutoRetainer : IDalamudPlugin
         // 🔴 必須在下面兩個消費端(SchedulerMain.Tick 與僱員感知自動開鈴)之前、而且**無條件**跑,
         //    這樣兩邊看到的是同一幀的同一個答案,而且「開始讓路／恢復」兩個邊緣都各印得到一行。
         SchedulerMain.UpdateRetainerAutomationDeferral();
+        // 在 SchedulerMain.Tick 之前：同一幀排入的僱員就看得到剛鎖定的暫時只領取。
+        TempCollectSession.Tick();
         // 必須在 MiniTA.Tick 之前：同一幀它就要看到收尾開始了。
         SuppressionChainAbort.Tick();
         if(!IPC.Suppressed)
@@ -913,6 +915,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
         }
         if(flag == ConditionFlag.OccupiedSummoningBell)
         {
+            TempCollectSession.OnBellOccupiedChanged(value);
             SchedulerMain.EntrustBellSession++;
             OfflineDataManager.WriteOfflineData(true, true);
             if(!value)
