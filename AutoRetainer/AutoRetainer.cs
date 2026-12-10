@@ -923,7 +923,8 @@ public unsafe class AutoRetainer : IDalamudPlugin
                 ConditionWasEnabled = false;
                 DebugLog("ConditionWasEnabled = false;");
             }
-            if(!SkipNextEnable)
+            // 外部整輪取回自己開的鈴：這一次開鈴不套用開鈴行為、不啟用排程器（只吃開鈴那一次）。
+            if(!SkipNextEnable && !(value && RetainerBellRound.ConsumeOpenBellSuppression()))
             {
                 if(Svc.Targets.Target.IsRetainerBell())
                 {

@@ -440,6 +440,40 @@ public class IPC_PluginState
         });
     }
 
+    // 一次開鈴走完多位僱員（不離開傳喚鈴）。舊的兩支上面原樣保留：SomethingNeedDoing 腳本在用，語意不動。
+
+    /// <summary>Version of the one-bell-visit retainer round below (<see cref="EnqueueOpenRetainerItemStorageAtBell"/>,
+    /// <see cref="EnqueueCloseRetainerBell"/>, <see cref="GetRetainerRetrieveReserveSlots"/>). Present from version 1;
+    /// treat "the call throws" as "not supported".</summary>
+    [EzIPC]
+    public int GetRetainerBellRoundApiVersion() => RetainerBellRound.ApiVersion;
+
+    /// <summary>AutoRetainer's bag reserve: <see cref="RetrieveRetainerItemSlotById"/> answers -3 once the player's free
+    /// bag slots are at or below this. For callers that keep several retrieves in flight and have to subtract them
+    /// before asking. Reads one config value, so no framework gate.</summary>
+    [EzIPC]
+    public int GetRetainerRetrieveReserveSlots() => C.MultiMinInventorySlots;
+
+    /// <summary>Enqueues getting to the retainer list without leaving the summoning bell (choosing Quit on an open
+    /// retainer, or interacting with a reachable bell), then picking <paramref name="retainerName"/> and opening their
+    /// item storage. Opening the bell from here never enables AutoRetainer's scheduler.</summary>
+    /// <returns>1 = enqueued from the retainer list, 2 = enqueued after leaving the open retainer, 3 = enqueued with a
+    /// bell interaction; -1 player not available, -2 busy, -3 not a retainer of this character, -4 no summoning bell
+    /// within reach (or occupied with something else), -5 no name. Poll <see cref="IsBusy"/> afterwards.</returns>
+    [EzIPC]
+    public int EnqueueOpenRetainerItemStorageAtBell(string retainerName)
+        => IpcFrameworkGate.Run(nameof(EnqueueOpenRetainerItemStorageAtBell),
+            () => RetainerBellRound.TryEnqueueOpenItemStorage(retainerName), RetainerBellRound.RefusedBusy,
+            "the caller is told AutoRetainer is busy (-2) and nothing was enqueued");
+
+    /// <summary>Enqueues leaving any open retainer, closing the retainer list and waiting until the character is no
+    /// longer occupied.</summary>
+    /// <returns>1 = enqueued, 0 = no summoning bell is open, -1 player not available, -2 busy.</returns>
+    [EzIPC]
+    public int EnqueueCloseRetainerBell()
+        => IpcFrameworkGate.Run(nameof(EnqueueCloseRetainerBell), RetainerBellRound.TryEnqueueCloseBell, RetainerBellRound.RefusedBusy,
+            "the caller is told AutoRetainer is busy (-2) and nothing was enqueued");
+
     /// <summary>Enqueues the same "go to the Grand Company and hand in expert delivery items" flow the
     /// Deliver Items button runs: Lifestream navigates there if needed, then AutoRetainer's own GC
     /// continuation interacts with the NPC, opens the supply list on the expert delivery tab and turns
