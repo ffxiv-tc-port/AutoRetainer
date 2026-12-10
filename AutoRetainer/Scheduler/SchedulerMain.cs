@@ -400,6 +400,7 @@ internal static unsafe partial class SchedulerMain
         string action;
 
         VentureOverride = 0;
+        var tempCollectedBefore = TempCollectSession.TempCollectedThisBell(retainer);
 
         IPC.FireSendRetainerToVentureEvent(retainer);
 
@@ -415,7 +416,7 @@ internal static unsafe partial class SchedulerMain
 
             if(ret.VentureID != 0)
             {
-                if(C.DontReassign || Utils.GetVenturesAmount() < 2)
+                if(!TempCollectWindow.AllowsAssignment(!C.DontReassign && Utils.GetVenturesAmount() >= 2, tempCollectedBefore))
                 {
                     TaskCollectVenture.Enqueue();
                     action = "collect";
@@ -428,7 +429,7 @@ internal static unsafe partial class SchedulerMain
             }
             else
             {
-                if(CanAssignQuickExploration)
+                if(TempCollectWindow.AllowsAssignment(CanAssignQuickExploration, tempCollectedBefore))
                 {
                     TaskAssignQuickVenture.Enqueue();
                     action = "assign-quick";
@@ -489,7 +490,7 @@ internal static unsafe partial class SchedulerMain
             adata.VenturePlanIndex++;
         }
 
-        TempCollectSession.NoteDecision(retainer, action);
+        TempCollectSession.NoteDecision(retainer, action, tempCollectedBefore);
         return action;
     }
 
@@ -516,7 +517,8 @@ internal static unsafe partial class SchedulerMain
             var rname = r.Name.ToString();
             var adata = Utils.GetAdditionalData(Svc.PlayerState.ContentId, rname);
             if(P.GetSelectedRetainers(Svc.PlayerState.ContentId).Contains(rname)
-                && r.GetVentureSecondsRemaining() <= C.UnsyncCompensation && (r.VentureID != 0 || CanAssignQuickExploration || (adata.EnablePlanner && adata.VenturePlan.ListUnwrapped.Count > 0)))
+                && r.GetVentureSecondsRemaining() <= C.UnsyncCompensation
+                && TempCollectWindow.NeedsVisit(TempCollectSession.TempCollectedThisBell(rname), r.VentureID != 0 || CanAssignQuickExploration || (adata.EnablePlanner && adata.VenturePlan.ListUnwrapped.Count > 0)))
             {
                 yield return rname;
             }

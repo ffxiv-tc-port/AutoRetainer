@@ -53,7 +53,8 @@ public class MainSettings : NeoUIEntry
         if(CollectHelpText != null && key == CollectHelpKey && ReferenceEquals(head, CollectHelpHead)) return CollectHelpText;
         var tail = key == LimitedKeys.None
             ? Loc.T("The key that applies this mode for a single visit is not set. Set it under Keybinds to use it.")
-            : string.Format(Loc.T("Hold {0} when interacting with the Summoning Bell to apply this mode for that visit only. Holding it at any moment from {1} seconds before until {1} seconds after the bell opens is enough - you do not need to keep holding it. This also works when AutoRetainer opens the bell by itself. It ends when you leave the bell and does not change any settings."), TempCollectSession.KeyLabel(key), TempCollectWindow.WindowMs / 1000d);
+            : string.Format(Loc.T("Hold {0} when interacting with the Summoning Bell to apply this mode for that visit only. Holding it at any moment from {1} seconds before until {1} seconds after the bell opens is enough - you do not need to keep holding it. This also works when AutoRetainer opens the bell by itself. It ends when you leave the bell and does not change any settings."), TempCollectSession.KeyLabel(key), TempCollectWindow.WindowMs / 1000d)
+                + "\n" + string.Format(Loc.T("Enabling AutoRetainer while you are at the Summoning Bell also counts: holding {0} at any moment from {1} seconds before until {1} seconds after you enable it applies this mode until you leave the bell."), TempCollectSession.KeyLabel(key), TempCollectWindow.WindowMs / 1000d);
         CollectHelpKey = key;
         CollectHelpHead = head;
         CollectHelpText = head + "\n" + tail;
