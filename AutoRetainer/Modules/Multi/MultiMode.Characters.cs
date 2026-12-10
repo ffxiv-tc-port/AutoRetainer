@@ -166,6 +166,41 @@ internal static unsafe partial class MultiMode
         }
     }
 
+    /// <summary>即 <c>data.GetEnabledRetainers().OrderBy(r =&gt; r.VentureEndsAt).FirstOrDefault()?.VentureEndsAt ?? long.MaxValue</c>。</summary>
+    private static long EarliestEnabledVentureEnd(OfflineCharacterData data)
+    {
+        if(!C.SelectedRetainers.TryGetValue(data.CID, out var enabledRetainers)) return long.MaxValue;
+        var earliest = long.MaxValue;
+        foreach(var z in data.RetainerData)
+        {
+            if(IsEnabledRetainer(z, enabledRetainers) && z.VentureEndsAt < earliest) earliest = z.VentureEndsAt;
+        }
+        return earliest;
+    }
+
+    /// <summary>即 <c>data.GetEnabledRetainers().All(r =&gt; r.Level &lt; Player.MaxLevel &amp;&amp; data.GetJobLevel(r.Job) == r.Level)</c>。</summary>
+    private static bool AreAllEnabledRetainersCapped(OfflineCharacterData data)
+    {
+        if(!C.SelectedRetainers.TryGetValue(data.CID, out var enabledRetainers)) return true;
+        foreach(var r in data.RetainerData)
+        {
+            if(!IsEnabledRetainer(r, enabledRetainers)) continue;
+            if(!(r.Level < Player.MaxLevel && data.GetJobLevel(r.Job) == r.Level)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>即 <c>data.GetEnabledRetainers().Any(r =&gt; r.Level &lt; Player.MaxLevel &amp;&amp; data.GetJobLevel(r.Job) &gt; r.Level)</c>。</summary>
+    private static bool AnyEnabledRetainerCanLevel(OfflineCharacterData data)
+    {
+        if(!C.SelectedRetainers.TryGetValue(data.CID, out var enabledRetainers)) return false;
+        foreach(var r in data.RetainerData)
+        {
+            if(IsEnabledRetainer(r, enabledRetainers) && r.Level < Player.MaxLevel && data.GetJobLevel(r.Job) > r.Level) return true;
+        }
+        return false;
+    }
+
     /// <summary>把 <paramref name="data"/> 清空後填成 <see cref="GetRetainerSortedOfflineDatas"/> 會回傳的內容與順序。</summary>
     private static void FillRetainerSortedOfflineDatas(List<OfflineCharacterData> data, bool sort)
     {
@@ -185,42 +220,19 @@ internal static unsafe partial class MultiMode
             if(C.LongestVentureFirst)
             {
                 var keys = GetSortKeyBuffer(data.Count);
-                for(var i = 0; i < data.Count; i++) keys[i] = data[i].GetEnabledRetainers().OrderBy(r => r.VentureEndsAt).FirstOrDefault()?.VentureEndsAt ?? long.MaxValue;
+                for(var i = 0; i < data.Count; i++) keys[i] = EarliestEnabledVentureEnd(data[i]);
                 StableSortByKey(data, keys);
             }
             if(C.CappedLevelsLast)
             {
-                List<OfflineCharacterData> capped = [];
-                List<OfflineCharacterData> levelling = [];
-                foreach(var x in data)
+                // 能練等的在前、其餘居中、全部卡等的在後，各組內維持原順序；先判卡等、再對其餘判能不能練（與原本兩趟同序）。
+                var keys = GetSortKeyBuffer(data.Count);
+                for(var i = 0; i < data.Count; i++) keys[i] = AreAllEnabledRetainersCapped(data[i]) ? 2 : -1;
+                for(var i = 0; i < data.Count; i++)
                 {
-                    var e = x.GetEnabledRetainers();
-                    foreach(var ret in e)
-                    {
-                        var cap = ret.Level < Player.MaxLevel && x.GetJobLevel(ret.Job) == ret.Level;
-                        if(!cap) goto Getout;
-                    }
-                    capped.Add(x);
-                Getout:
-                    continue;
+                    if(keys[i] < 0) keys[i] = AnyEnabledRetainerCanLevel(data[i]) ? 0 : 1;
                 }
-                data.RemoveAll(capped.Contains);
-                foreach(var x in data)
-                {
-                    var e = x.GetEnabledRetainers();
-                    foreach(var ret in e)
-                    {
-                        var canLevel = ret.Level < Player.MaxLevel && x.GetJobLevel(ret.Job) > ret.Level;
-                        if(canLevel) goto Add;
-                    }
-                    continue;
-                Add:
-                    levelling.Add(x);
-                }
-                data.RemoveAll(levelling.Contains);
-                List<OfflineCharacterData> ordered = [.. levelling, .. data, .. capped];
-                data.Clear();
-                data.AddRange(ordered);
+                StableSortByKey(data, keys);
             }
         }
         if(C.MultiPreferredCharLast)
