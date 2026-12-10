@@ -13,7 +13,7 @@ internal static class TaskReassignVenture
             TaskWaitSelectString.Enqueue(C.RetainerMenuDelay);
         }
         P.TaskManager.Enqueue(VentureUniqueDiag.TakeSnapshot, "VentureUniqueDiag.TakeSnapshot");
-        P.TaskManager.Enqueue(RetainerHandlers.SelectViewVentureReport, RetainerHandlers.ViewVentureReportConf);
+        P.TaskManager.Enqueue(RetainerHandlers.SelectViewVentureReportOrRetry, RetainerHandlers.ViewVentureReportConf);
         P.TaskManager.Enqueue(() => RetainerHandlers.EnforceSelectString(RetainerHandlers.SelectViewVentureReport));
         P.TaskManager.Enqueue(RetainerHandlers.ClickResultReassign);
         P.TaskManager.Enqueue(VentureUniqueDiag.Flush, "VentureUniqueDiag.Flush");

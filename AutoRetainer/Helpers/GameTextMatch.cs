@@ -119,6 +119,15 @@ internal static class GameTextMatch
             ? string.Equals(StripWhitespace(entry), StripWhitespace(anchor), StringComparison.OrdinalIgnoreCase)
             : entry.StartsWith(anchor, StringComparison.Ordinal);
 
+    /// <summary>
+    /// 選項是不是某一列「帶巨集的版本」：以該列 <see cref="Opening"/> 開頭、且不以 <paramref name="otherEntry"/> 開頭
+    /// （同一個選項的兩種狀態可能共用開頭）。開頭短於兩個字或另一列讀不到時恆不命中：讀表失敗只能退回不辨識。
+    /// </summary>
+    internal static bool IsOpeningVariant(string entry, string opening, string otherEntry)
+        => !string.IsNullOrEmpty(entry) && opening != null && opening.Length >= 2 && !string.IsNullOrEmpty(otherEntry)
+            && entry.StartsWith(opening, StringComparison.Ordinal)
+            && !entry.StartsWith(otherEntry, StringComparison.Ordinal);
+
     private static string StripWhitespace(string s)
     {
         if(s.AsSpan().IndexOfAny(" \n\r\t") < 0) return s;

@@ -1,6 +1,7 @@
 ﻿using AutoRetainer.Scheduler.Tasks;
 using Dalamud.Utility;
 using ECommons.Automation.NeoTaskManager;
+using ECommons.Automation.NeoTaskManager.Tasks;
 using ECommons.Automation.UIInput;
 using ECommons.Throttlers;
 using ECommons.UIHelpers.AddonMasterImplementations;
@@ -91,6 +92,94 @@ internal static unsafe partial class RetainerHandlers
     {
         EnforceSelectStringThrottle();
         return Utils.TrySelectSpecificEntry(ViewVentureReportEntry);
+    }
+
+    /// <summary>選單上「探險還沒結束」那一行（Addon#2384，帶結束時間巨集）第一個巨集之前的文字。</summary>
+    internal static string UnfinishedVentureOpening => field ??= GameTextMatch.Opening(Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Addon>().GetRow(2384).Text);
+
+    /// <summary>退出僱員之後、再進同一個僱員之前等多久。</summary>
+    internal const int UnfinishedVentureRetryDelayMs = 5000;
+    /// <summary>同一個僱員最多重進幾次；用完就回到原本的「等到逾時」處理。</summary>
+    internal const int UnfinishedVentureMaxRetries = 3;
+    private static string UnfinishedVentureRetainer;
+    private static int UnfinishedVentureRetries;
+
+    /// <summary>
+    /// 收／重派探險那一步的排程入口：選單那一行還是「［～結束時間］」時，退出僱員、等一下再進同一個僱員重來；
+    /// 其餘同 <see cref="SelectViewVentureReport"/>。
+    /// </summary>
+    /// <remarks>
+    /// 選單在開啟那一刻就定型，原地等不會變成「結束」，只會等到逾時、整條任務被中止。
+    /// 重試插在佇列最前面，這個僱員後面原本的任務照舊接著跑＝不跳過、不改輪巡順序。
+    /// </remarks>
+    internal static bool? SelectViewVentureReportOrRetry()
+    {
+        if(TryRetryUnfinishedVenture()) return true;
+        var result = SelectViewVentureReport();
+        if(result == true)
+        {
+            UnfinishedVentureRetainer = null;
+            UnfinishedVentureRetries = 0;
+        }
+        return result;
+    }
+
+    private static bool TryRetryUnfinishedVenture()
+    {
+        if(!TryGetAddonByName<AddonSelectString>("SelectString", out var addon) || !IsAddonReady(&addon->AtkUnitBase)) return false;
+        string row = null;
+        var count = addon->PopupMenu.PopupMenu.EntryCount;
+        for(var i = 0; i < count; i++)
+        {
+            var text = Utils.GetSelectStringEntryText(addon, i);
+            if(DialogGuards.TextIsUnstable(text)) return false;
+            if(GameTextMatch.IsOpeningVariant(text, UnfinishedVentureOpening, ViewVentureReportEntry))
+            {
+                row = text;
+                break;
+            }
+        }
+        if(row == null || !Utils.TryGetCurrentRetainer(out var name)) return false;
+        if(name != UnfinishedVentureRetainer)
+        {
+            UnfinishedVentureRetainer = name;
+            UnfinishedVentureRetries = 0;
+        }
+        if(UnfinishedVentureRetries >= UnfinishedVentureMaxRetries)
+        {
+            if(UnfinishedVentureRetries == UnfinishedVentureMaxRetries)
+            {
+                UnfinishedVentureRetries++;
+                PluginLog.Information($"[VentureReport] {name}：已重進 {UnfinishedVentureMaxRetries} 次，選單那一行仍是「{row}」；改回原本的等待（逾時後由脫困處理關閉選單）。");
+            }
+            return false;
+        }
+        UnfinishedVentureRetries++;
+        PluginLog.Information($"[VentureReport] {name}：選單那一行是「{row}」＝遊戲還沒算探險結束；退出僱員，{UnfinishedVentureRetryDelayMs / 1000} 秒後再進同一個僱員（第 {UnfinishedVentureRetries}/{UnfinishedVentureMaxRetries} 次）。");
+        P.TaskManager.InsertMulti(BuildUnfinishedVentureRetry(name));
+        return true;
+    }
+
+    private static TaskManagerTask[] BuildUnfinishedVentureRetry(string name)
+    {
+        var tasks = new List<TaskManagerTask>
+        {
+            new(SelectQuit, "UnfinishedVenture.SelectQuit"),
+            new(ConfirmCantBuyback, "UnfinishedVenture.ConfirmCantBuyback"),
+            new DelayTask(UnfinishedVentureRetryDelayMs),
+            new(NewYesAlreadyManager.WaitForYesAlreadyDisabledTask, "UnfinishedVenture.WaitForYesAlreadyDisabled"),
+            new(() => RetainerListHandlers.SelectRetainerByName(name), $"RetainerListHandlers.SelectRetainerByName({name})"),
+            new(() => Utils.TryGetCurrentRetainer(out _), "Utils.TryGetCurrentRetainer"),
+        };
+        if(C.RetainerMenuDelay > 0)
+        {
+            var ms = C.RetainerMenuDelay;
+            tasks.Add(new(() => TryGetAddonByName<AtkUnitBase>("SelectString", out _), "WaitSelectString.WaitAddon"));
+            tasks.Add(new(() => GenericHandlers.Throttle(ms), "WaitSelectString.Throttle"));
+            tasks.Add(new(() => GenericHandlers.WaitFor(ms), "WaitSelectString.WaitFor"));
+        }
+        tasks.Add(new(SelectViewVentureReportOrRetry, nameof(SelectViewVentureReportOrRetry), ViewVentureReportConf));
+        return [.. tasks];
     }
 
     internal static bool? EnforceSelectString(Func<bool?> Action)
