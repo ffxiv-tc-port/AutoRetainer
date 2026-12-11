@@ -1,8 +1,11 @@
 ﻿using AutoRetainer.Modules.Voyage;
+using AutoRetainer.Scheduler.Tasks;
 using ECommons.Automation.UIInput;
 using ECommons.Throttlers;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using Dalamud.Memory;
+using AtkValueType = FFXIVClientStructs.FFXIV.Component.GUI.ValueType;
 
 namespace AutoRetainer.Modules;
 
@@ -13,6 +16,23 @@ internal static unsafe class BailoutManager
     internal static long NoSelectString = long.MaxValue;
     internal static long CharaSelectStuck = long.MaxValue;
     internal static bool IsLogOnTitleEnabled = false;
+
+    // 連線錯誤視窗的診斷狀態（只記錄，不參與任何判斷）。位址只拿來比對是不是同一扇，從不解參考。
+    private static long LastLogoutAt;
+    private static int LastLogoutType;
+    private static int LastLogoutCode;
+    private static nint DialogueSeenAddr;
+    private static long DialogueSeenAt;
+    private static int DialoguePresses;
+
+    /// <summary>訂閱 <c>IClientState.Logout</c>；插件卸載時退訂。</summary>
+    internal static void OnLogout(int type, int code)
+    {
+        LastLogoutAt = Environment.TickCount64;
+        LastLogoutType = type;
+        LastLogoutCode = code;
+        DialogueSeenAddr = 0;
+    }
 
     internal static void Tick()
     {
@@ -79,14 +99,72 @@ internal static unsafe class BailoutManager
             {
                 if(TryGetAddonByName<AtkUnitBase>("Dialogue", out var addon) && IsAddonReady(addon))
                 {
+                    if(DialogueSeenAddr != (nint)addon)
+                    {
+                        DialogueSeenAddr = (nint)addon;
+                        DialogueSeenAt = Environment.TickCount64;
+                        DialoguePresses = 0;
+                    }
                     if(EzThrottler.Throttle("ClickDialogueOk", 10000))
                     {
+                        // 診斷失敗不可擋住後面的按鍵。
+                        try { LogDialoguePress(addon); }
+                        catch(Exception e) { PluginLog.Information($"[Bailout] 連線錯誤視窗診斷失敗：{e.GetType().Name} {e.Message}"); }
                         addon->GetComponentButtonById(4)->ClickAddonButton(addon);
                         EzThrottler.Throttle("MultiModeAfkOnTitleLogin", 60000, true);
                         IsLogOnTitleEnabled = true;
                     }
                 }
+                else
+                {
+                    DialogueSeenAddr = 0;
+                }
             }
         }
+    }
+
+    private static void LogDialoguePress(AtkUnitBase* addon)
+    {
+        DialoguePresses++;
+        var now = Environment.TickCount64;
+        string cause;
+        if(LastLogoutAt == 0)
+        {
+            cause = "本次載入後沒有登出事件";
+        }
+        else
+        {
+            var kind = LastLogoutType == 0 && LastLogoutCode == 10000
+                ? "一般登出、之後沒有斷線事件＝標題畫面登入階段出錯（推斷）"
+                : "非一般登出（斷線等）";
+            cause = $"上一次登出事件 type {LastLogoutType}／code {LastLogoutCode}、{(now - LastLogoutAt) / 1000.0:F1} 秒前＝{kind}";
+        }
+        PluginLog.Information($"[Bailout] 連線錯誤視窗（Dialogue）按下確定：同一扇第 {DialoguePresses} 次、視窗出現後 {(now - DialogueSeenAt) / 1000.0:F1} 秒；視窗文字：{ReadDialogueText(addon)}；前因：{cause}；{TaskChangeCharacter.DescribeStartClicks()}");
+    }
+
+    /// <summary>同一幀內讀：先掃文字節點（節點自有 NodeText），沒有再收帶 Managed 旗標的字串型 AtkValues；都沒有回「讀不到」。</summary>
+    private static string ReadDialogueText(AtkUnitBase* addon)
+    {
+        var parts = new List<string>();
+        var uld = &addon->UldManager;
+        for(var i = 0; i < uld->NodeListCount; i++)
+        {
+            if(Utils.TryGetNodeText(uld, i, out var s) && !string.IsNullOrWhiteSpace(s)) parts.Add($"[節點{i}]{s}");
+        }
+        if(parts.Count == 0 && addon->AtkValues != null)
+        {
+            for(var i = 0; i < addon->AtkValuesCount; i++)
+            {
+                var v = addon->AtkValues[i];
+                // 非 Managed 的字串指向遊戲的暫存緩衝區，可能已釋放；讀到未對應頁＝攔不到的 AVE，一律不讀。
+                if((v.Type & AtkValueType.Managed) == 0) continue;
+                if(AtkValueGuard.BaseType(v.Type) is not (AtkValueType.String or AtkValueType.String8) || v.String.Value == null) continue;
+                var s = MemoryHelper.ReadSeStringNullTerminated((nint)v.String.Value).TextValue;
+                if(!string.IsNullOrWhiteSpace(s)) parts.Add($"[值{i}]{s}");
+            }
+        }
+        if(parts.Count == 0) return "讀不到";
+        var text = string.Join(" | ", parts).ReplaceLineEndings(" ");
+        return text.Length > 400 ? text[..400] + "…" : text;
     }
 }

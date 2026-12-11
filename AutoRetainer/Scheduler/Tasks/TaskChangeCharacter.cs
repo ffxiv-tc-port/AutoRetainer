@@ -53,12 +53,22 @@ public static unsafe class TaskChangeCharacter
     }
 
     /// <param name="step">固定字面值。</param>
-    private static void TraceStep(string step, bool withSelectStats = false)
+    private static void TraceStep(string step, bool withSelectStats = false, bool withStartStats = false)
     {
-        if(!Trace.Mark(Environment.TickCount64, out var sincePrev, out var sinceStart, out var first)) return;
+        var now = Environment.TickCount64;
+        if(!Trace.Mark(now, out var sincePrev, out var sinceStart, out var first)) return;
         var queued = first ? $"，排入後等前面的任務 {Trace.QueueWaitMs}ms 才開始換角" : "";
         var select = withSelectStats ? $"；點角色 {Trace.SelectClicks} 次、點伺服器 {Trace.WorldClicks} 次、清單暫時鎖住 {Trace.LockedMs}ms" : "";
-        PluginLog.Information($"[CharSwitch] 換角 #{Trace.Seq}（角色清單第 {Trace.CharIndex} 位）{step}：距上一步 {sincePrev}ms、距排入 {sinceStart}ms{queued}{select}");
+        var start = !withStartStats ? "" : Trace.StartClicks == 0 ? "；沒按「開始」" : $"；按了 {Trace.StartClicks} 次「開始」、第一次按後 {now - Trace.FirstStartClickAt}ms";
+        PluginLog.Information($"[CharSwitch] 換角 #{Trace.Seq}（角色清單第 {Trace.CharIndex} 位）{step}：距上一步 {sincePrev}ms、距排入 {sinceStart}ms{queued}{select}{start}");
+    }
+
+    /// <summary>給連線錯誤診斷用：最近一次換角在標題畫面按了幾次「開始」。只在框架執行緒呼叫。</summary>
+    internal static string DescribeStartClicks()
+    {
+        if(Trace.LastArmedAt == 0) return "本次載入沒有換角紀錄";
+        var state = Trace.Armed ? "進行中" : "已結束或逾期";
+        return $"換角 #{Trace.Seq}（{state}、排入後 {(Environment.TickCount64 - Trace.LastArmedAt) / 1000.0:F1} 秒）按了 {Trace.StartClicks} 次「開始」";
     }
 
     /// <summary>登入後角色可操作時呼叫（MultiMode 的 ProperOnLogin）；沒有進行中的換角就什麼都不做。</summary>
@@ -198,13 +208,14 @@ public static unsafe class TaskChangeCharacter
         {
             PluginLog.Verbose($"Visible");
             Utils.RethrottleGeneric();
-            TraceStep("選角清單出現");
+            TraceStep("選角清單出現", withStartStats: true);
             return true;
         }
         if(TryGetAddonMaster<AddonMaster._TitleMenu>(out var m) && m.IsReady)
         {
             if(Utils.GenericThrottle && EzThrottler.Throttle("ClickTitleMenuStart") && DialogGuards.TryPressOnce("_TitleMenu", (nint)m.Base, "ClickStart", escapeIsRoutine: true))
             {
+                Trace.NoteStartClick(Environment.TickCount64);
                 m.Start();
                 return false;
             }

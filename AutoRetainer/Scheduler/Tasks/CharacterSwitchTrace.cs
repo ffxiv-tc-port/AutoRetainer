@@ -16,6 +16,12 @@ internal sealed class CharacterSwitchTrace
     internal int CharIndex { get; private set; }
     internal int SelectClicks { get; private set; }
     internal int WorldClicks { get; private set; }
+    /// <summary>標題畫面實際按下「開始」的次數；<see cref="Arm"/> 歸零，換角結束後仍保留給連線錯誤診斷讀。</summary>
+    internal int StartClicks { get; private set; }
+    /// <summary>本次換角第一次按「開始」的時刻；0＝還沒按過。</summary>
+    internal long FirstStartClickAt { get; private set; }
+    /// <summary>最近一次 <see cref="Arm"/> 的時刻；<see cref="End"/> 不清。0＝本次載入沒有換角。</summary>
+    internal long LastArmedAt { get; private set; }
     /// <summary>選角清單暫時鎖住（伺服器還沒回應）累計的毫秒數。</summary>
     internal long LockedMs { get; private set; }
     /// <summary>排入後等前面的任務（例如角色收尾）多久才輪到換角任務；還沒輪到＝0。</summary>
@@ -40,6 +46,9 @@ internal sealed class CharacterSwitchTrace
         LockedMs = 0;
         SelectClicks = 0;
         WorldClicks = 0;
+        StartClicks = 0;
+        FirstStartClickAt = 0;
+        LastArmedAt = now;
         firstMarkDone = false;
     }
 
@@ -59,6 +68,11 @@ internal sealed class CharacterSwitchTrace
 
     internal void NoteSelectClick() => SelectClicks++;
     internal void NoteWorldClick() => WorldClicks++;
+
+    internal void NoteStartClick(long now)
+    {
+        if(StartClicks++ == 0) FirstStartClickAt = now;
+    }
 
     /// <returns>false＝沒有進行中的換角（沒排入、已結束或逾期），呼叫端不要記。</returns>
     /// <param name="first">這是本次換角第一個記下的步驟（呼叫端順便印 <see cref="QueueWaitMs"/>）。</param>

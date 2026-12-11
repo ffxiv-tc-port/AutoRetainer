@@ -186,6 +186,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
             S.NeoWindow.IsOpen = true;
         };
         Svc.ClientState.Logout += Logout;
+        Svc.ClientState.Logout += BailoutManager.OnLogout;
         Svc.Condition.ConditionChange += ConditionChange;
         EzCmd.Add("/autoretainer", CommandHandler, Loc.T("""
             Open plugin interface
@@ -775,6 +776,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
             Safe(() => Svc.PluginInterface.UiBuilder.Draw -= FPSLimiter.FPSLimit);
             Safe(() => Svc.PluginInterface.UiBuilder.Draw -= WindowSystem.Draw);
             Safe(() => Svc.ClientState.Logout -= Logout);
+            Safe(() => Svc.ClientState.Logout -= BailoutManager.OnLogout);
             Safe(() => Svc.Condition.ConditionChange -= ConditionChange);
             Safe(() => Svc.Framework.Update -= Tick);
             Safe(() => Svc.Framework.Update -= DialogGuardsTick);
