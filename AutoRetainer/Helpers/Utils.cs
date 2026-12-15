@@ -2,6 +2,7 @@
 using AutoRetainer.Modules.Voyage;
 using AutoRetainer.Scheduler.Handlers;
 using AutoRetainer.Scheduler.Tasks;
+using AutoRetainer.Services;
 using AutoRetainerAPI.Configuration;
 using Dalamud.Game;
 using Dalamud.Game.ClientState.Conditions;
@@ -13,6 +14,7 @@ using ECommons.Events;
 using ECommons.ExcelServices;
 using ECommons.ExcelServices.TerritoryEnumeration;
 using ECommons.GameHelpers;
+using ECommons.IPC;
 using ECommons.MathHelpers;
 using ECommons.Reflection;
 using ECommons.Throttlers;
@@ -31,11 +33,48 @@ using GrandCompany = ECommons.ExcelServices.GrandCompany;
 
 namespace AutoRetainer.Helpers;
 
-public static unsafe class Utils
+public static unsafe partial class Utils
 {
     public static int FrameDelay => 10 + C.ExtraFrameDelay;
-    public static bool IsCN => Svc.ClientState.ClientLanguage == (ClientLanguage)4;
-    public static int FCPoints => *(int*)((nint)AgentModule.Instance()->GetAgentByInternalId(AgentId.FreeCompanyCreditShop) + 256);
+    /// <summary>「沒啟用任何功能的角色不進房」這個選項允不允許這個角色自動進房；角色資料讀不到時一律允許（＝選項存在前的行為）。</summary>
+    public static bool ShouldHETBySettings(this OfflineCharacterData data)
+        => data == null || !C.NoHetWhenNothingEnabled || data.Enabled || data.WorkshopEnabled;
+
+    /// <summary>角色列 G 欄用的短格式（1.23K／45.6M）。</summary>
+    public static string FormatGil(long input)
+    {
+        if(input < 1000) return $"{input:N0}";
+        if(input < 10000) return $"{input / 1000d:N2}K";
+        if(input < 100000) return $"{input / 1000d:N1}K";
+        if(input < 1000000) return $"{input / 1000d:N0}K";
+        if(input < 10000000) return $"{input / 1000000d:N2}M";
+        if(input < 100000000) return $"{input / 1000000d:N1}M";
+        return $"{input / 1000000d:N0}M";
+    }
+    /// <summary>
+    /// 部隊點數。⚠️ 取不到時回 <c>0</c> —— 0 同時代表「真的沒有點數」與「讀不到」,
+    /// 這與呼叫端既有語意一致(<c>OfflineDataManager</c> 本來就用 <c>!= 0</c> 當「有資料才寫入」的閘門)。
+    /// 要區分兩者請改用 <see cref="TryGetFCPoints"/>。
+    /// </summary>
+    public static int FCPoints => TryGetFCPoints(out var points) ? points : 0;
+
+    /// <summary>
+    /// 讀部隊點數,並回報「這次到底有沒有讀到」。
+    /// </summary>
+    /// <remarks>
+    /// 兩層都有真實的 null 路徑（AgentModule.Instance()、GetAgentByInternalId），少了判空的失敗形式是攔不到的 AccessViolationException。
+    /// ⚠️ <c>+256</c> 是未文件化的原生偏移；偏移錯的失敗形式是「數字不對」,不是崩潰。
+    /// </remarks>
+    public static bool TryGetFCPoints(out int points)
+    {
+        points = 0;
+        var agentModule = AgentModule.Instance();
+        if(agentModule == null) return false;
+        var agent = agentModule->GetAgentByInternalId(AgentId.FreeCompanyCreditShop);
+        if(agent == null) return false;
+        points = *(int*)((nint)agent + 256);
+        return true;
+    }
     public static float AnimationLock => Player.AnimationLock;
 
     public static uint[] WeaponsUICategories
@@ -65,6 +104,22 @@ public static unsafe class Utils
         }
     } = null;
 
+    /// <summary>防具＋武器的 ItemUICategory 合集,快取一份。
+    ///
+    /// <para>內容與現場串接 <c>[.. ArmorsUICategories, .. WeaponsUICategories]</c> 完全相同 ——
+    /// 兩個來源集合不相交,而且所有使用點都只做「有沒有在裡面」的成員判定,順序無關。</para>
+    ///
+    /// <para>存在的理由是那個現場串接**每呼叫一次就配一個新陣列**,而存放流程一輪要對背包裡
+    /// 每一件道具問一次。</para></summary>
+    public static uint[] GearUICategories
+    {
+        get
+        {
+            field ??= [.. ArmorsUICategories, .. WeaponsUICategories];
+            return field;
+        }
+    } = null;
+
     extension(OfflineCharacterData data)
     {
         public string NameWithWorld => $"{data.Name}@{data.World}";
@@ -78,6 +133,9 @@ public static unsafe class Utils
                 RetainersVisualOrder.Region_NA => ExcelWorldHelper.Get(data.World)?.GetRegion() != ExcelWorldHelper.Region.NA,
                 RetainersVisualOrder.Region_EU => ExcelWorldHelper.Get(data.World)?.GetRegion() != ExcelWorldHelper.Region.EU,
                 RetainersVisualOrder.Region_OC => ExcelWorldHelper.Get(data.World)?.GetRegion() != ExcelWorldHelper.Region.OC,
+                // 台服(陸行鳥)。ExcelWorldHelper.Region 列舉沒有具名的 TW 值(公開 API 不能隨便加成員,
+                // 見 ECommons ExcelWorldHelper.cs 的說明),所以直接轉型比對,做法與 GetRegionDisplayName() 一致。
+                RetainersVisualOrder.Region_TW => ExcelWorldHelper.Get(data.World)?.GetRegion() != (ExcelWorldHelper.Region)8,
                 RetainersVisualOrder.DataCenter => ExcelWorldHelper.Get(data.World)?.DataCenter.RowId ?? 0,
                 RetainersVisualOrder.Inventory_Slots => (int)data.InventorySpace,
                 RetainersVisualOrder.Ventures => (int)data.Ventures,
@@ -95,6 +153,9 @@ public static unsafe class Utils
                 DeployablesVisualOrder.Region_NA => ExcelWorldHelper.Get(data.World)?.GetRegion() != ExcelWorldHelper.Region.NA,
                 DeployablesVisualOrder.Region_EU => ExcelWorldHelper.Get(data.World)?.GetRegion() != ExcelWorldHelper.Region.EU,
                 DeployablesVisualOrder.Region_OC => ExcelWorldHelper.Get(data.World)?.GetRegion() != ExcelWorldHelper.Region.OC,
+                // 台服(陸行鳥)。ExcelWorldHelper.Region 列舉沒有具名的 TW 值(公開 API 不能隨便加成員,
+                // 見 ECommons ExcelWorldHelper.cs 的說明),所以直接轉型比對,做法與 GetRegionDisplayName() 一致。
+                DeployablesVisualOrder.Region_TW => ExcelWorldHelper.Get(data.World)?.GetRegion() != (ExcelWorldHelper.Region)8,
                 DeployablesVisualOrder.DataCenter => ExcelWorldHelper.Get(data.World)?.DataCenter.RowId ?? 0,
                 DeployablesVisualOrder.Inventory_Slots => (int)data.InventorySpace,
                 DeployablesVisualOrder.Ceruleum => (int)data.Ceruleum,
@@ -107,10 +168,12 @@ public static unsafe class Utils
 
         public bool IsLockedOut()
         {
+            var now = DateTimeOffset.Now.ToUnixTimeSeconds();
+            if(!AnyLockoutActive(now)) return false;
             var world = ExcelWorldHelper.Get(data.WorldOverride ?? data.World);
             if(world != null)
             {
-                return DateTimeOffset.Now.ToUnixTimeSeconds() < C.LockoutTime.SafeSelect(world.Value.GetRegion(), 0);
+                return now < C.LockoutTime.SafeSelect(GetRegionCached(world.Value), 0);
             }
             return false;
         }
@@ -215,24 +278,30 @@ public static unsafe class Utils
         }
     }
 
-    public static int CountItemsInInventory(uint id, bool? hq, IEnumerable<InventoryType> inventories)
+    // 多角模式每幀對每個角色問好幾次 IsLockedOut。沒有尚未到期的鎖區時它必回 false（SafeSelect 缺鍵回 0），
+    // 所以先看這個、不查世界與地區。到期條目不會自動刪除，只看 Count 不夠。
+    private static bool AnyLockoutActive(long now)
     {
-        var ret = 0;
-        foreach(var inventory in inventories)
+        var lockouts = C.LockoutTime;
+        if(lockouts == null) return false;
+        foreach(var x in lockouts)
         {
-            var inv = InventoryManager.Instance()->GetInventoryContainer(inventory);
-            for(var i = 0; i < inv->Size; i++)
-            {
-                var slot = inv->Items[i];
-                var itemId = slot.ItemId;
-                var itemHq = slot.Flags.HasFlag(InventoryItem.ItemFlags.HighQuality);
-                if((hq == null || itemHq == hq) && itemId == id)
-                {
-                    ret += (int)slot.Quantity;
-                }
-            }
+            if(now < x.Value) return true;
         }
-        return ret;
+        return false;
+    }
+
+    private static Lumina.Excel.ExcelSheet<WorldDCGroupType> WorldDCGroupSheet;
+
+    /// <summary>
+    /// 與 <c>world.GetRegion()</c> 結果相同，不每次新建表。
+    /// 資料中心不在表裡時交回原實作（回 0，每個世界只寫一次 Error）。
+    /// </summary>
+    private static ExcelWorldHelper.Region GetRegionCached(World world)
+    {
+        var sheet = WorldDCGroupSheet ??= Svc.Data.GetExcelSheet<WorldDCGroupType>();
+        if(sheet.TryGetRow(world.DataCenter.RowId, out var dcg)) return (ExcelWorldHelper.Region)dcg.Region;
+        return world.GetRegion();
     }
 
     public static List<OfflineCharacterData> ApplyOrder<TOrder>(this List<OfflineCharacterData> source, List<TOrder> orders)
@@ -300,12 +369,15 @@ public static unsafe class Utils
             {
                 if(!SharedGCExchangeListings.ContainsKey(x.ItemID))
                 {
-                    new TickScheduler(() => plan.Items.Remove(x));
+                    ScheduleRemoveExchangeItem(plan, x);
                 }
                 if(x.Data.ValueNullable != null && x.Data.Value.IsUnique) x.Quantity.ValidateRange(0, 1);
             }
         }
     }
+
+    // 閉包放在獨立方法裡：Validate 每幀都跑，只有真的要移除時才配置。
+    private static void ScheduleRemoveExchangeItem(GCExchangePlan plan, GCExchangeItem item) => new TickScheduler(() => plan.Items.Remove(item));
 
     extension(InventoryManagementSettings plan)
     {
@@ -321,80 +393,9 @@ public static unsafe class Utils
         }
     }
 
-    public static GCExchangePlan GetGCExchangePlanWithOverrides()
-    {
-        if(C.AdditionalGCExchangePlans.TryGetFirst(x => x.GUID == Data.ExchangePlan, out var plan))
-        {
-            return plan;
-        }
-        return C.DefaultGCExchangePlan;
-    }
-
-    public static bool IsProtected(this Item item)
-    {
-        return Data.GetIMSettings().IMProtectList.Contains(item.RowId);
-    }
-
-    public static Dictionary<uint, GCExchangeListingMetadata> GetCurrentlyAvailableSharedExchangeListings()
-    {
-        var gc = Svc.ClientState.TerritoryType switch
-        {
-            MainCities.New_Gridania => GrandCompany.TwinAdder,
-            MainCities.Uldah_Steps_of_Nald => GrandCompany.ImmortalFlames,
-            MainCities.Limsa_Lominsa_Upper_Decks => GrandCompany.Maelstrom,
-            _ => throw new InvalidOperationException("Could not determite accessed grand company")
-        };
-        return SharedGCExchangeListings.Where(x => x.Value.Companies.Contains(gc)).ToDictionary();
-    }
-
-    public static Dictionary<uint, GCExchangeListingMetadata> SharedGCExchangeListings
-    {
-        get
-        {
-            if(field == null)
-            {
-                field = [];
-                Dictionary<uint, List<GCExchangeListingMetadata>> listings = [];
-                foreach(var x in Svc.Data.GetExcelSheet<GCScripShopCategory>())
-                {
-                    var items = Svc.Data.GetSubrowExcelSheet<GCScripShopItem>();
-                    if(x.RowId < items.Count && x.GrandCompany.RowId > 0)
-                    {
-                        var list = listings.GetOrCreate(x.GrandCompany.RowId, []);
-                        var sub = items[x.RowId];
-                        foreach(var entry in sub)
-                        {
-                            if(!entry.Item.RowId.EqualsAny(0u, 6017u, 6018u, 6019u) && entry.Item.ValueNullable != null)
-                            {
-                                list.Add(new()
-                                {
-                                    Category = (GCExchangeCategoryTab)(x.SubCategory - 1),
-                                    ItemID = entry.Item.RowId,
-                                    MinPurchaseRank = entry.RequiredGrandCompanyRank.RowId,
-                                    Seals = entry.CostGCSeals,
-                                });
-                            }
-                        }
-                    }
-                }
-                foreach(var listing in listings)
-                {
-                    foreach(var x in listing.Value)
-                    {
-                        field.TryAdd(x.ItemID, x);
-                        for(uint i = 1; i <= 3; i++)
-                        {
-                            if(listings[i].Contains(x))
-                            {
-                                field[x.ItemID].Companies.Add((GrandCompany)i);
-                            }
-                        }
-                    }
-                }
-            }
-            return field;
-        }
-    }
+    // 只給框架執行緒用。內容只取決於遊戲表（SharedGCExchangeListings 建一次後不再改），所以每個軍團建一次就好；
+    // 呼叫端只讀，不可修改回傳的字典。lambda 放在另一個方法裡，快取命中時不配置閉包。
+    private static readonly Dictionary<GrandCompany, Dictionary<uint, GCExchangeListingMetadata>> AvailableSharedExchangeListings = [];
 
     public static readonly string[] GCRanks = [
         "",
@@ -426,7 +427,7 @@ public static unsafe class Utils
         if(C.MultiModeType == MultiModeType.Submersibles) return false;
         if(Data == null) return false;
         if(!Data.Enabled) return false;
-        if(Data.GetEnabledRetainers().Length == 0) return false;
+        if(Data.CountEnabledRetainers() == 0) return false;
         return true;
     }
 
@@ -472,9 +473,10 @@ public static unsafe class Utils
 
     public static void EnqueueVendorItemsByRetainer()
     {
-        for(var i = 0; i < GameRetainerManager.Count; i++)
+        var retainers = GameRetainerManager.Retainers;
+        for(var i = 0; i < retainers.Count; i++)
         {
-            var ret = GameRetainerManager.Retainers[i];
+            var ret = retainers[i];
             if(ret.Available)
             {
                 P.TaskManager.Enqueue(() => RetainerListHandlers.SelectRetainerByName(ret.Name.ToString()));
@@ -496,184 +498,6 @@ public static unsafe class Utils
         return P.TimeLaunched[0] + 3 * 24 * 60 * 60 * 1000 - DateTimeOffset.Now.ToUnixTimeMilliseconds();
     }
 
-    public static InventoryType[] RetainerInventories => [InventoryType.RetainerPage1, InventoryType.RetainerPage2, InventoryType.RetainerPage3, InventoryType.RetainerPage4, InventoryType.RetainerPage5, InventoryType.RetainerPage6, InventoryType.RetainerPage7];
-
-    public static InventoryType[] RetainerInventoriesWithCrystals => [.. RetainerInventories, InventoryType.RetainerCrystals];
-
-    public static InventoryType[] PlayerInvetories => [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-
-    public static InventoryType[] PlayerInvetoriesWithCrystals => [.. PlayerInvetories, InventoryType.Crystals];
-
-    public static InventoryType[] PlayerArmory => [InventoryType.ArmoryOffHand, InventoryType.ArmoryHead, InventoryType.ArmoryBody, InventoryType.ArmoryHands, InventoryType.ArmoryWaist, InventoryType.ArmoryLegs, InventoryType.ArmoryFeets, InventoryType.ArmoryEar, InventoryType.ArmoryNeck, InventoryType.ArmoryWrist, InventoryType.ArmoryRings, InventoryType.ArmorySoulCrystal, InventoryType.ArmoryMainHand];
-
-    public static InventoryType[] PlayerEntireInventory => [.. PlayerInvetories, .. PlayerArmory, InventoryType.EquippedItems];
-
-    public static InventoryType[] RetainerEntireInventory => [.. RetainerInventoriesWithCrystals, InventoryType.RetainerMarket, InventoryType.RetainerEquippedItems];
-
-    public static InventoryType[] GetAllowedInventories(this EntrustPlan plan)
-    {
-        return plan.AllowEntrustFromArmory ? [.. PlayerInvetoriesWithCrystals, .. PlayerArmory] : PlayerInvetoriesWithCrystals;
-    }
-
-    public static List<(uint ID, uint Quantity)> GetCapturedInventoryState(IEnumerable<InventoryType> inventoryTypes)
-    {
-        var ret = new List<(uint ID, uint Quantity)>();
-        foreach(var type in inventoryTypes)
-        {
-            var inv = InventoryManager.Instance()->GetInventoryContainer(type);
-            for(var i = 0; i < inv->Size; i++)
-            {
-                var item = InventoryManager.Instance()->GetInventorySlot(type, i);
-                ret.Add((item->ItemId, (uint)item->Quantity));
-            }
-        }
-        return ret;
-    }
-
-    /// <summary>
-    /// Request all unique items from select inventories
-    /// </summary>
-    /// <param name="inventoryTypes"></param>
-    /// <returns></returns>
-    public static HashSet<uint> GetItemsInInventory(IEnumerable<InventoryType> inventoryTypes)
-    {
-        var ret = new HashSet<uint>();
-        foreach(var type in inventoryTypes)
-        {
-            var inv = InventoryManager.Instance()->GetInventoryContainer(type);
-            for(var i = 0; i < inv->Size; i++)
-            {
-                var item = InventoryManager.Instance()->GetInventorySlot(type, i);
-                if(item->ItemId != 0)
-                {
-                    ret.Add(item->ItemId);
-                }
-            }
-        }
-        return ret;
-    }
-
-    /// <summary>
-    /// Gets total item count of certain item across all inventories
-    /// </summary>
-    /// <param name="inventoryTypes"></param>
-    /// <param name="itemId"></param>
-    /// <returns></returns>
-    public static int GetItemCount(IEnumerable<InventoryType> inventoryTypes, uint itemId)
-    {
-        var ret = 0;
-        foreach(var type in inventoryTypes)
-        {
-            var inv = InventoryManager.Instance()->GetInventoryContainer(type);
-            for(var i = 0; i < inv->Size; i++)
-            {
-                var item = InventoryManager.Instance()->GetInventorySlot(type, i);
-                if(item->ItemId == itemId)
-                {
-                    ret += (int)item->Quantity;
-                }
-            }
-        }
-        return ret;
-    }
-
-    public static bool ContainsItem(this InventoryType type, uint item, bool? isHq = null)
-    {
-        var im = InventoryManager.Instance();
-        var inv = im->GetInventoryContainer(type);
-        for(var i = 0; i < inv->Size; i++)
-        {
-            var slot = inv->Items[i];
-            if(slot.ItemId == item && (isHq == null || isHq == slot.Flags.HasFlag(InventoryItem.ItemFlags.HighQuality)))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// Gets amount of items that can fit into inventories
-    /// </summary>
-    /// <param name="inventoryTypes"></param>
-    /// <param name="itemId"></param>
-    /// <param name="isHq"></param>
-    /// <returns></returns>
-    public static uint GetAmountThatCanFit(IEnumerable<InventoryType> inventoryTypes, uint itemId, bool isHq, out List<string> debugData)
-    {
-        uint ret = 0;
-        var data = ExcelItemHelper.Get(itemId);
-        debugData = [];
-        if(data == null) return 0;
-        if(data.Value.IsUnique)
-        {
-            if(inventoryTypes.ContainsAny(Utils.PlayerEntireInventory))
-            {
-                if(Utils.PlayerEntireInventory.Any(i => i.ContainsItem(itemId, null))) return 0;
-            }
-            if(inventoryTypes.ContainsAny(Utils.RetainerEntireInventory))
-            {
-                if(Utils.RetainerEntireInventory.Any(i => i.ContainsItem(itemId, null))) return 0;
-            }
-        }
-        if(data.Value.ItemUICategory.RowId == 59)//crystal special handling
-        {
-            foreach(var type in inventoryTypes)
-            {
-                var inv = InventoryManager.Instance()->GetInventoryContainer(type);
-                for(var i = 0; i < inv->Size; i++)
-                {
-                    var item = InventoryManager.Instance()->GetInventorySlot(type, i);
-                    if(item->ItemId == itemId)
-                    {
-                        ret += (uint)(data.Value.StackSize - item->Quantity);
-                        debugData.Add($"[TED] [CrystalDebugData] in {type} slot {i} found incomplete stack: {ExcelItemHelper.GetName(itemId, true)} q={item->Quantity} canFit={ret}");
-                        return ret;
-                    }
-                }
-            }
-            return data.Value.StackSize;
-        }
-        else
-        {
-            foreach(var type in inventoryTypes)
-            {
-                if(type.EqualsAny(InventoryType.Crystals, InventoryType.RetainerCrystals)) continue;
-                var inv = InventoryManager.Instance()->GetInventoryContainer(type);
-                for(var i = 0; i < inv->Size; i++)
-                {
-                    var item = InventoryManager.Instance()->GetInventorySlot(type, i);
-                    if(item->ItemId == itemId && item->Flags.HasFlag(InventoryItem.ItemFlags.HighQuality) == isHq && !item->Flags.HasFlag(InventoryItem.ItemFlags.Collectable))
-                    {
-                        if(data.Value.IsUnique) return 0;
-                        debugData.Add($"[TED] [DebugData] in {type} slot {i} found incomplete stack: {ExcelItemHelper.GetName(itemId, true)} q={item->Quantity} canFit={ret}");
-                        ret += (uint)(data.Value.StackSize - item->Quantity);
-                    }
-                    else if(item->ItemId == 0)
-                    {
-                        debugData.Add($"[TED] [DebugData] in {type} slot {i} is empty, canFit={data.Value.StackSize}");
-                        ret += data.Value.StackSize;
-                    }
-                }
-            }
-        }
-        return ret;
-    }
-
-    public static bool IsItemSellableByHardList(Number item, Number quantity)
-    {
-        if(Data.GetIMSettings().IMProtectList.Contains(item)) return false;
-        if(Data.GetIMSettings().IMAutoVendorHard.Contains(item))
-        {
-            if(Data.GetIMSettings().IMAutoVendorHardIgnoreStack.Contains(item)) return true;
-            return quantity < Data.GetIMSettings().IMAutoVendorHardStackLimit;
-        }
-        else
-        {
-            return false;
-        }
-    }
-
     public static bool? WaitForScreen()
     {
         return IsScreenReady();
@@ -681,12 +505,8 @@ public static unsafe class Utils
 
     internal static void ExtraLog(string s)
     {
-        if(C.ExtraDebug) PluginLog.Debug(s);
-    }
-
-    internal static bool ContainsAllItems<T>(this IEnumerable<T> a, IEnumerable<T> b)
-    {
-        return !b.Except(a).Any();
+        // 要使用者回報的診斷:開了「額外記錄」就是想看到這些訊息,所以寫 Information 不寫 Debug。
+        if(C.ExtraDebug) PluginLog.Information(s);
     }
 
     internal static float Random { get; private set; } = 1f;
@@ -697,63 +517,32 @@ public static unsafe class Utils
     }
 
     internal static bool MultiModeOrArtisan => MultiMode.Active || (SchedulerMain.PluginEnabled && SchedulerMain.Reason == PluginEnableReason.Artisan);
-    internal static bool IsBusy => P.TaskManager.IsBusy || AutoGCHandin.Operation || S.LifestreamIPC.IsBusy();
-    internal static AtkValue ZeroAtkValue = new() { Type = 0, Int = 0 };
+    internal static bool IsBusy => P.TaskManager.IsBusy || AutoGCHandin.Operation || LifestreamIsBusy();
 
-    internal static IEnumerable<string> GetEObjNames(params uint[] values)
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<bool> LifestreamIsBusyGate;
+
+    /// <summary>
+    /// 等同 <c>ECommonsIPC.Lifestream.IsBusy()</c>（沒有提供端時 SafeWrapper 也是回 false），但先判 HasFunction：
+    /// 沒裝 Lifestream 時不必每次擲 IpcNotReadyError 再吞掉——IsBusy 每幀被問好幾次。
+    /// </summary>
+    internal static bool LifestreamIsBusy()
     {
-        foreach(var x in values)
-        {
-            yield return Svc.Data.GetExcelSheet<EObjName>().GetRow(x).Singular.GetText();
-        }
+        LifestreamIsBusyGate ??= Svc.PluginInterface.GetIpcSubscriber<bool>("Lifestream.IsBusy");
+        return LifestreamIsBusyGate.HasFunction && ECommonsIPC.Lifestream.IsBusy();
     }
+    internal static AtkValue ZeroAtkValue = new() { Type = 0, Int = 0 };
 
     internal static float GetGCSealMultiplier()
     {
         var ret = 1f;
         if(Player.Available)
         {
-            if(Player.Object.StatusList.TryGetFirst(x => x.StatusId == 414, out var s)) ret = 1f + (float)s.Param / 100f;
-            if(Player.Object.StatusList.Any(x => x.StatusId == 1078)) ret = 1.15f;
+            // 每次存取 StatusList 都 new 一個包裝；同一次呼叫內玩家狀態不變，取一次就好。
+            var statuses = Player.Object.StatusList;
+            if(statuses.TryGetFirst(x => x.StatusId == 414, out var s)) ret = 1f + (float)s.Param / 100f;
+            if(statuses.Any(x => x.StatusId == 1078)) ret = 1.15f;
         }
         return ret > 1f ? ret : 1f;
-    }
-
-    internal static bool TryGetCharacterIndex(string name, uint world, out int index)
-    {
-        index = GetCharacterNames().IndexOf((name, (ushort)world));
-        return index >= 0;
-    }
-
-    internal static List<CharaData> GetCharacterNames()
-    {
-        List<CharaData> ret = [];
-        /*var data = CSFramework.Instance()->UIModule->GetRaptureAtkModule()->AtkModule.GetStringArrayData(1);
-        if (data != null)
-        {
-            for (int i = 60; i < data->AtkArrayData.Size; i++)
-            {
-                if (data->StringArray[i] == null) break;
-                var item = data->StringArray[i];
-                if (item != null)
-                {
-                    var str = MemoryHelper.ReadSeStringNullTerminated((nint)item).GetText();
-                    if (str == "") break;
-                    ret.Add(str);
-                }
-            }
-        }*/
-        var agent = AgentLobby.Instance();
-        if(agent->AgentInterface.IsAgentActive())
-        {
-            var charaSpan = agent->LobbyData.CharaSelectEntries.AsSpan();
-            for(var i = 0; i < charaSpan.Length; i++)
-            {
-                var s = charaSpan[i];
-                ret.Add(($"{s.Value->Name.Read()}", s.Value->HomeWorldId));
-            }
-        }
-        return ret;
     }
 
     internal static string FancyDigits(this int n)
@@ -761,9 +550,12 @@ public static unsafe class Utils
         return n.ToString().ReplaceByChar(Lang.Digits.Normal, Lang.Digits.GameFont);
     }
 
+    // 本 pin 的 GetExcelSheet 每次 new 一個 ExcelSheet；多角模式排序時對每個僱員都會呼叫。
+    private static Lumina.Excel.ExcelSheet<ClassJob> ClassJobSheet;
+
     internal static int GetJobLevel(this OfflineCharacterData data, uint job)
     {
-        var d = Svc.Data.GetExcelSheet<ClassJob>().GetRowOrDefault(job);
+        var d = (ClassJobSheet ??= Svc.Data.GetExcelSheet<ClassJob>()).GetRowOrDefault(job);
         if(d != null)
         {
             try
@@ -773,11 +565,6 @@ public static unsafe class Utils
             catch(Exception) { }
         }
         return 0;
-    }
-
-    internal static OfflineCharacterData GetCurrentCharacterData()
-    {
-        return C.OfflineData.FirstOrDefault(x => x.CID == Player.CID);
     }
 
     internal static bool CanAutoLogin()
@@ -794,73 +581,49 @@ public static unsafe class Utils
 
     internal static bool IsTitleScreenReady()
     {
-        return TryGetAddonByName<AtkUnitBase>("_TitleMenu", out var title)
-            && IsAddonReady(title)
-            && title->UldManager.NodeListCount > 3
-            && title->UldManager.NodeList[7]->IsVisible()
-            && title->UldManager.NodeList[3]->Color.A == 0xFF
+        if(!TryGetAddonByName<AtkUnitBase>("_TitleMenu", out var title) || !IsAddonReady(title)) return false;
+        // 兩個索引都走 GetNodeSafe（上界與元素都驗）：節點數不到 8 時 NodeList[7] 讀到的是相鄰記憶體，
+        // 拿它呼叫 IsVisible() 是 try/catch 攔不到的 AVE。取不到＝還沒就緒，呼叫端下一幀再問。
+        var node7 = GetNodeSafe(&title->UldManager, 7);
+        var node3 = GetNodeSafe(&title->UldManager, 3);
+        if(node7 == null || node3 == null) return false;
+
+        return node7->IsVisible()
+            && node3->Color.A == 0xFF
             && !TryGetAddonByName<AtkUnitBase>("TitleDCWorldMap", out _)
             && !TryGetAddonByName<AtkUnitBase>("TitleConnect", out _);
     }
 
-    internal static OfflineCharacterData GetOfflineCharacterDataFromAdditionalRetainerDataKey(string key)
+    /// <summary>列出 <see cref="CanAutoLoginFromTaskManager"/> 此刻沒過的條件（同一組條件，改一邊要改另一邊）。只給 log 用，會配置。</summary>
+    internal static string DescribeAutoLoginBlockers()
     {
-        var cid = ulong.Parse(key.Split(" ")[0].Replace("#", ""), System.Globalization.NumberStyles.HexNumber);
-        return C.OfflineData.FirstOrDefault(x => x.CID == cid);
-    }
-
-    internal static OfflineRetainerData GetOfflineRetainerDataFromAdditionalRetainerDataKey(string key)
-    {
-        return GetOfflineCharacterDataFromAdditionalRetainerDataKey(key).RetainerData.FirstOrDefault(x => x.Name == key.Split(" ")[1]);
-    }
-
-    internal static uint GetNextPlannedVenture(this AdditionalRetainerData data)
-    {
-        var index = data.GetNextPlannedVentureIndex();
-        if(index == -1)
+        var failed = new List<string>();
+        if(Svc.ClientState.IsLoggedIn) failed.Add("已登入");
+        if(Svc.Condition.Any()) failed.Add($"Condition 非空=[{string.Join(",", Svc.Condition.AsReadOnlySet())}]");
+        if(!TryGetAddonByName<AtkUnitBase>("_TitleMenu", out var title))
         {
-            return 0;
+            failed.Add("_TitleMenu 不在");
+        }
+        else if(!IsAddonReady(title))
+        {
+            failed.Add($"_TitleMenu 未就緒（IsVisible={title->IsVisible}）");
         }
         else
         {
-            return data.VenturePlan.ListUnwrapped[index];
-        }
-    }
-
-    internal static int GetNextPlannedVentureIndex(this AdditionalRetainerData data)
-    {
-        if(data.VenturePlan.ListUnwrapped.Count == 0)
-        {
-            return -1;
-        }
-        else
-        {
-            if(data.VenturePlanIndex >= data.VenturePlan.ListUnwrapped.Count)
-            {
-                if(data.VenturePlan.PlanCompleteBehavior == PlanCompleteBehavior.Restart_plan)
-                {
-                    return 0;
-                }
-                else
-                {
-                    return -1;
-                }
-            }
+            var node7 = GetNodeSafe(&title->UldManager, 7);
+            var node3 = GetNodeSafe(&title->UldManager, 3);
+            if(node7 == null || node3 == null) failed.Add("_TitleMenu 節點 7／3 取不到");
             else
             {
-                return (int)data.VenturePlanIndex;
+                if(!node7->IsVisible()) failed.Add("_TitleMenu 節點 7 不可見");
+                if(node3->Color.A != 0xFF) failed.Add($"_TitleMenu 節點 3 透明度 {node3->Color.A}");
             }
         }
-    }
-
-    internal static bool IsLastPlannedVenture(this AdditionalRetainerData data)
-    {
-        return data.VenturePlanIndex >= data.VenturePlan.ListUnwrapped.Count;
-    }
-
-    internal static bool IsVenturePlannerActive(this AdditionalRetainerData data)
-    {
-        return data.EnablePlanner && data.VenturePlan.ListUnwrapped.Count > 0;
+        if(TryGetAddonByName<AtkUnitBase>("TitleDCWorldMap", out _)) failed.Add("TitleDCWorldMap 開著");
+        if(TryGetAddonByName<AtkUnitBase>("TitleConnect", out _)) failed.Add("TitleConnect 開著");
+        // 不是條件，只幫忙分辨「標題畫面慢」與「玩家已經自己點進角色選擇」。
+        var charaSelect = TryGetAddonByName<AtkUnitBase>("_CharaSelectListMenu", out _) ? "，角色選擇清單開著" : "";
+        return failed.Count == 0 ? $"就緒條件此刻全過{charaSelect}" : $"沒過的就緒條件：{string.Join("、", failed)}{charaSelect}";
     }
 
     internal static DateTime DateFromTimeStamp(uint timeStamp)
@@ -869,119 +632,6 @@ public static unsafe class Utils
         return timeStamp == 0u
             ? DateTime.MinValue
             : new DateTime((timeStamp + timeFromEpoch) * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
-    }
-
-    internal static bool IsAnyRetainersCompletedVenture()
-    {
-        if(!ProperOnLogin.PlayerPresent) return false;
-        if(C.OfflineData.TryGetFirst(x => x.CID == Svc.ClientState.LocalContentId, out var data))
-        {
-            var selectedRetainers = data.GetEnabledRetainers().Where(z => z.HasVenture);
-            return selectedRetainers.Any(z => z.GetVentureSecondsRemaining() <= 10);
-        }
-        return false;
-    }
-
-    internal static bool IsAllCurrentCharacterRetainersHaveMoreThan5Mins()
-    {
-        if(C.OfflineData.TryGetFirst(x => x.CID == Svc.ClientState.LocalContentId, out var data))
-        {
-            foreach(var z in data.GetEnabledRetainers())
-            {
-                if(z.GetVentureSecondsRemaining() < 5 * 60) return false;
-            }
-        }
-        return true;
-    }
-
-    internal static string GetActivePlayerInventoryName()
-    {
-        {
-            if(TryGetAddonByName<AtkUnitBase>("InventoryLarge", out var addon) && addon->IsVisible)
-            {
-                return "InventoryLarge";
-            }
-        }
-        {
-            if(TryGetAddonByName<AtkUnitBase>("InventoryExpansion", out var addon) && addon->IsVisible)
-            {
-                return "InventoryExpansion";
-            }
-        }
-        return "Inventory";
-    }
-    internal static (string Name, int EntrustDuplicatesIndex) GetActiveRetainerInventoryName()
-    {
-        if(TryGetAddonByName<AtkUnitBase>("InventoryRetainerLarge", out var addon) && addon->IsVisible)
-        {
-            return ("InventoryRetainerLarge", 8);
-        }
-        return ("InventoryRetainer", 5);
-    }
-
-    internal static IGameObject GetNearestRetainerBell(out float Distance)
-    {
-        var currentDistance = float.MaxValue;
-        IGameObject currentObject = null;
-        foreach(var x in Svc.Objects)
-        {
-            if(x.IsTargetable && (x.ObjectKind == ObjectKind.Housing || x.ObjectKind == ObjectKind.EventObj) && x.Name.ToString().EqualsIgnoreCaseAny(Lang.BellName))
-            {
-                var distance = Vector3.Distance(Svc.ClientState.LocalPlayer.Position, x.Position);
-                if(distance < currentDistance)
-                {
-                    currentDistance = distance;
-                    currentObject = x;
-                }
-            }
-        }
-        Distance = currentDistance;
-        return currentObject;
-    }
-
-    internal static IGameObject GetReachableRetainerBell(bool extend)
-    {
-        if(Player.Object is null) return null;
-
-        foreach(var x in Svc.Objects)
-        {
-            if((x.ObjectKind == ObjectKind.Housing || x.ObjectKind == ObjectKind.EventObj) && x.Name.ToString().EqualsIgnoreCaseAny(Lang.BellName))
-            {
-                var distance = extend && VoyageUtils.Workshops.Contains(Svc.ClientState.TerritoryType) ? 20f : GetValidInteractionDistance(x);
-                if(Vector3.Distance(x.Position, Svc.ClientState.LocalPlayer.Position) < distance && x.IsTargetable)
-                {
-                    return x;
-                }
-            }
-        }
-        return null;
-    }
-
-
-
-    internal static bool AnyRetainersAvailableCurrentChara()
-    {
-        if(C.OfflineData.TryGetFirst(x => x.CID == Svc.ClientState.LocalContentId, out var data))
-        {
-            return data.GetEnabledRetainers().Any(z => z.GetVentureSecondsRemaining() <= C.UnsyncCompensation);
-        }
-        return false;
-    }
-
-    internal static AdditionalRetainerData GetAdditionalData(ulong cid, string name)
-    {
-        var key = GetAdditionalDataKey(cid, name, true);
-        return C.AdditionalData[key];
-    }
-
-    internal static string GetAdditionalDataKey(ulong cid, string name, bool create = true)
-    {
-        var key = $"#{cid:X16} {name}";
-        if(create && !C.AdditionalData.ContainsKey(key))
-        {
-            C.AdditionalData[key] = new();
-        }
-        return key;
     }
 
     public static string UpperCaseStr(ReadOnlySeString s, sbyte article = 0)
@@ -1008,6 +658,8 @@ public static unsafe class Utils
     }
 
     internal static bool GenericThrottle => FrameThrottler.Throttle("AutoRetainerGenericThrottle", Utils.FrameDelay);
+    /// <summary>此刻呼叫 <see cref="GenericThrottle"/> 會不會放行；只看、不消耗。</summary>
+    internal static bool GenericThrottleOpen => FrameThrottler.Check("AutoRetainerGenericThrottle");
     internal static void RethrottleGeneric(int num)
     {
         FrameThrottler.Throttle("AutoRetainerGenericThrottle", num, true);
@@ -1017,65 +669,11 @@ public static unsafe class Utils
         FrameThrottler.Throttle("AutoRetainerGenericThrottle", Utils.FrameDelay, true);
     }
 
-    internal static bool TrySelectSpecificEntry(string text, Func<bool> Throttler = null)
-    {
-        return TrySelectSpecificEntry(new string[] { text }, Throttler);
-    }
+    private enum EntryMatch { Single, Many, Predicate }
 
-    internal static bool TrySelectSpecificEntry(IEnumerable<string> text, Func<bool> Throttler = null)
-    {
-        return TrySelectSpecificEntry((x) => x.StartsWithAny(text), Throttler);
-        /*if (TryGetAddonByName<AddonSelectString>("SelectString", out var addon) && IsAddonReady(&addon->AtkUnitBase))
-        {
-            var entry = GetEntries(addon).FirstOrDefault(x => x.EqualsAny(text));
-            if (entry != null)
-            {
-                var index = GetEntries(addon).IndexOf(entry);
-                if (index >= 0 && IsSelectItemEnabled(addon, index) && (Throttler?.Invoke() ?? GenericThrottle))
-                {
-                    ClickSelectString.Using((nint)addon).SelectItem((ushort)index);
-                    DebugLog($"TrySelectSpecificEntry: selecting {entry}/{index} as requested by {text.Print()}");
-                    return true;
-                }
-            }
-        }
-        else
-        {
-            RethrottleGeneric();
-        }
-        return false;*/
-    }
-
-    internal static bool TrySelectSpecificEntry(Func<string, bool> inputTextTest, Func<bool> Throttler = null)
-    {
-        if(TryGetAddonByName<AddonSelectString>("SelectString", out var addon) && IsAddonReady(&addon->AtkUnitBase))
-        {
-            if(new AddonMaster.SelectString(addon).Entries.TryGetFirst(x => inputTextTest(x.Text), out var entry))
-            {
-                if((Throttler?.Invoke() ?? GenericThrottle))
-                {
-                    entry.Select();
-                    DebugLog($"TrySelectSpecificEntry: selecting {entry}");
-                    return true;
-                }
-            }
-        }
-        else
-        {
-            RethrottleGeneric();
-        }
-        return false;
-    }
-
-    internal static List<string> GetEntries(AddonSelectString* addon)
-    {
-        var list = new List<string>();
-        for(var i = 0; i < addon->PopupMenu.PopupMenu.EntryCount; i++)
-        {
-            list.Add(MemoryHelper.ReadSeStringNullTerminated((nint)addon->PopupMenu.PopupMenu.EntryNames[i].Value).GetText());
-        }
-        return list;
-    }
+    // 只給框架執行緒用（TrySelectSpecificEntry 的呼叫端都是任務回呼）：第 i 項上一次讀到的位元組與解出的文字。
+    private static byte[][] SelectStringEntryBytes = [];
+    private static string[] SelectStringEntryTexts = [];
 
     internal static void TryNotify(string s)
     {
@@ -1088,166 +686,8 @@ public static unsafe class Utils
         }
     }
 
-    internal static float GetValidInteractionDistance(IGameObject bell)
-    {
-        if(bell.ObjectKind == ObjectKind.Housing)
-        {
-            return 6.5f;
-        }
-        else if(Inns.List.Contains(Svc.ClientState.TerritoryType))
-        {
-            return 4.75f;
-        }
-        else
-        {
-            return 4.6f;
-        }
-    }
-
-    internal static float GetAngleTo(Vector2 pos)
-    {
-        return (MathHelper.GetRelativeAngle(Svc.ClientState.LocalPlayer.Position.ToVector2(), pos) + Svc.ClientState.LocalPlayer.Rotation.RadToDeg()) % 360;
-    }
-
-    internal static bool IsApartmentEntrance(this IGameObject obj)
-    {
-        return obj.Name.ToString().EqualsIgnoreCase(Lang.ApartmentEntrance);
-    }
-
-    internal static IGameObject GetNearestEntrance(out float Distance)
-    {
-        var currentDistance = float.MaxValue;
-        IGameObject currentObject = null;
-
-        foreach(var x in Svc.Objects)
-        {
-            if(x.IsTargetable && x.Name.ToString().EqualsIgnoreCaseAny([.. Lang.Entrance/*, Lang.ApartmentEntrance*/]))
-            {
-                var distance = Vector3.Distance(Svc.ClientState.LocalPlayer.Position, x.Position);
-                if(distance < currentDistance)
-                {
-                    currentDistance = distance;
-                    currentObject = x;
-                }
-            }
-        }
-        Distance = currentDistance;
-        if(Distance > 20) return null;
-        return currentObject;
-    }
-
-    internal static IGameObject GetEntranceAtLocation(Vector3 pos)
-    {
-        foreach(var x in Svc.Objects)
-        {
-            if(x.IsTargetable && x.Name.ToString().EqualsIgnoreCaseAny(Lang.Entrance))
-            {
-                var distance = Vector3.Distance(pos, x.Position);
-                if(distance < 1f)
-                {
-                    return x;
-                }
-            }
-        }
-        return null;
-    }
-
-    internal static AtkUnitBase* GetSpecificYesno(Predicate<string> compare)
-    {
-        for(var i = 1; i < 100; i++)
-        {
-            try
-            {
-                var addon = (AtkUnitBase*)Svc.GameGui.GetAddonByName("SelectYesno", i);
-                if(addon == null) return null;
-                if(IsAddonReady(addon))
-                {
-                    var textNode = addon->UldManager.NodeList[15]->GetAsAtkTextNode();
-                    var text = GenericHelpers.ReadSeString(&textNode->NodeText).GetText();
-                    if(compare(text))
-                    {
-                        PluginLog.Verbose($"SelectYesno {text} addon {i} by predicate");
-                        return addon;
-                    }
-                }
-            }
-            catch(Exception e)
-            {
-                e.Log();
-                return null;
-            }
-        }
-        return null;
-    }
-
-    internal static AtkUnitBase* GetSpecificYesno(params string[] s)
-    {
-        for(var i = 1; i < 100; i++)
-        {
-            try
-            {
-                var addon = (AtkUnitBase*)Svc.GameGui.GetAddonByName("SelectYesno", i);
-                if(addon == null) return null;
-                if(IsAddonReady(addon))
-                {
-                    var textNode = addon->UldManager.NodeList[15]->GetAsAtkTextNode();
-                    var text = textNode->NodeText.GetText().Cleanup();
-                    if(text.ContainsAny(s.Select(x => x.Cleanup())))
-                    {
-                        PluginLog.Verbose($"SelectYesno {s.Print()} addon {i}");
-                        return addon;
-                    }
-                }
-            }
-            catch(Exception e)
-            {
-                e.Log();
-                return null;
-            }
-        }
-        return null;
-    }
-
-    internal static bool TryMatch(this string s, string pattern, out Match match)
-    {
-        var m = Regex.Match(s, pattern);
-        if(m.Success)
-        {
-            match = m;
-            return true;
-        }
-        else
-        {
-            match = null;
-            return false;
-        }
-    }
-
-    internal static bool IsCurrentRetainerEnabled()
-    {
-        return TryGetCurrentRetainer(out var ret) && C.SelectedRetainers.TryGetValue(Svc.ClientState.LocalContentId, out var rets) && rets.Contains(ret);
-    }
-
-    internal static bool TryGetCurrentRetainer(out string name)
-    {
-        if(Svc.Condition[ConditionFlag.OccupiedSummoningBell] && ProperOnLogin.PlayerPresent && Svc.Objects.Where(x => x.ObjectKind == ObjectKind.Retainer).OrderBy(x => Vector3.Distance(Svc.ClientState.LocalPlayer.Position, x.Position)).TryGetFirst(out var obj))
-        {
-            name = obj.Name.ToString();
-            return true;
-        }
-        name = default;
-        return false;
-    }
-
-    internal static uint GetVenturesAmount()
-    {
-        return (uint)InventoryManager.Instance()->GetInventoryItemCount(21072);
-    }
-
-    internal static bool IsInventoryFree()
-    {
-        return GetInventoryFreeSlotCount() >= C.MultiMinInventorySlots;
-    }
+    private static byte[] RetainerObjectNameBytes = [];
+    private static string RetainerObjectName;
 
     internal static void ResetEscIgnoreByWindows()
     {
@@ -1266,132 +706,5 @@ public static unsafe class Utils
         return $"{t.Hours:D2}{d}{t.Minutes:D2}{d}{t.Seconds:D2}";
     }
 
-    internal static string GetAddonText(uint num)
-    {
-        return Svc.Data.GetExcelSheet<Addon>().GetRow(num).Text.ToString();
-    }
-
-    internal static bool IsRetainerBell(this IGameObject o)
-    {
-        return o != null &&
-            (o.ObjectKind == ObjectKind.EventObj || o.ObjectKind == ObjectKind.Housing)
-            && o.Name.ToString().EqualsIgnoreCaseAny(Lang.BellName);
-    }
-
-    internal static long GetVentureSecondsRemaining(this GameRetainerManager.Retainer ret, bool allowNegative = true)
-    {
-        var x = ret.VentureCompleteTimeStamp - P.Time;
-        return allowNegative ? x : Math.Max(0, x);
-    }
-
-    internal static long GetVentureSecondsRemaining(this OfflineRetainerData ret, bool allowNegative = true)
-    {
-        var x = ret.VentureEndsAt - P.Time;
-        return allowNegative ? x : Math.Max(0, x);
-    }
-
-    internal static bool TryGetRetainerByName(string name, out GameRetainerManager.Retainer retainer)
-    {
-        if(!GameRetainerManager.Ready)
-        {
-            retainer = default;
-            return false;
-        }
-        for(var i = 0; i < GameRetainerManager.Count; i++)
-        {
-            var r = GameRetainerManager.Retainers[i];
-            if(r.Name.ToString() == name)
-            {
-                retainer = r;
-                return true;
-            }
-        }
-        retainer = default;
-        return false;
-    }
-
-    internal static int GetInventoryFreeSlotCount()
-    {
-        InventoryType[] types = [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
-        var c = InventoryManager.Instance();
-        var slots = 0;
-        foreach(var x in types)
-        {
-            var inv = c->GetInventoryContainer(x);
-            for(var i = 0; i < inv->Size; i++)
-            {
-                if(inv->Items[i].ItemId == 0)
-                {
-                    slots++;
-                }
-            }
-        }
-        return slots;
-    }
-
-
-
-    internal static bool TryParseRetainerName(string s, out string retainer)
-    {
-        retainer = default;
-        if(!GameRetainerManager.Ready)
-        {
-            return false;
-        }
-        for(var i = 0; i < GameRetainerManager.Count; i++)
-        {
-            var r = GameRetainerManager.Retainers[i];
-            var rname = r.Name.ToString();
-            if(s.Contains(rname) && (retainer == null || rname.Length > retainer.Length))
-            {
-                retainer = rname;
-            }
-        }
-        return retainer != default;
-    }
-
-    private static bool PopupContains(string source, string name)
-    {
-        if(Svc.Data.Language == ClientLanguage.Japanese)
-        {
-            return source.Contains($"（{name}）");
-        }
-        else if(Svc.Data.Language == ClientLanguage.French)
-        {
-            return source.Contains($"Menu de {name}");
-        }
-        else if(Svc.Data.Language == ClientLanguage.German)
-        {
-            return source.Contains($"Du hast {name}");
-        }
-        else
-        {
-            return source.Contains($"Retainer: {name}");
-        }
-    }
-
-    internal static IGameObject GetNearestWorkshopEntrance(out float Distance)
-    {
-        Utils.ExtraLog($"GetNearestWorkshopEntrance: Begin");
-        var currentDistance = float.MaxValue;
-        IGameObject currentObject = null;
-        foreach(var x in Svc.Objects)
-        {
-            Utils.ExtraLog($"GetNearestWorkshopEntrance: Scanning object table: object={x}, targetable={x.IsTargetable}");
-            if(x.IsTargetable && x.Name.ToString().EqualsIgnoreCaseAny(Lang.AdditionalChambersEntrance))
-            {
-                var distance = Vector3.Distance(Svc.ClientState.LocalPlayer.Position, x.Position);
-                Utils.ExtraLog($"GetNearestWorkshopEntrance: check passed, object={x}, targetable={x.IsTargetable}, distance={distance}");
-                if(distance < currentDistance)
-                {
-                    Utils.ExtraLog($"GetNearestWorkshopEntrance: distance is less than current {currentDistance}, assigning from {currentObject}, object={x}, targetable={x.IsTargetable}, distance={distance}");
-                    currentDistance = distance;
-                    currentObject = x;
-                }
-            }
-        }
-        Distance = currentDistance;
-        Utils.ExtraLog($"GetNearestWorkshopEntrance: End with distance={currentDistance}, obj={currentObject}");
-        return currentObject;
-    }
+    private const int ObjectNameBytes = 64;
 }

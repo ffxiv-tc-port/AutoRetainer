@@ -1,6 +1,7 @@
 ﻿using AutoRetainerAPI.Configuration;
 using ECommons.ExcelServices;
 using ECommons.GameHelpers;
+using ECommons.Throttlers;
 
 namespace AutoRetainer.UI.Windows;
 
@@ -16,6 +17,9 @@ internal class VentureBrowser : Window
     private int minLevel = 1;
     private int maxLevel = Player.MaxLevel;
     private bool GatherBuddyPresent = false;
+
+    /// <summary>台服 feed 的 GatherBuddy Reborn 是 <c>GatherbuddyReborn</c>（大小寫照抄，ordinal 比對）；<c>GatherBuddy</c> 是原版。</summary>
+    private static readonly string[] GatherBuddyInternalNames = ["GatherbuddyReborn", "GatherBuddy"];
     public VentureBrowser() : base("Venture Browser")
     {
         P.WindowSystem.AddWindow(this);
@@ -41,13 +45,21 @@ internal class VentureBrowser : Window
 
     public override void OnOpen()
     {
-        GatherBuddyPresent = Svc.PluginInterface.InstalledPlugins.Any(x => x.InternalName == "GatherBuddy");
+        GatherBuddyPresent = IsGatherBuddyLoaded();
+    }
+
+    /// <summary>只認現在已載入的，裝了但停用不算。</summary>
+    private static bool IsGatherBuddyLoaded()
+    {
+        return Svc.PluginInterface.InstalledPlugins.Any(x => x.IsLoaded && GatherBuddyInternalNames.Contains(x.InternalName, StringComparer.Ordinal));
     }
 
     public override void Draw()
     {
+        if(EzThrottler.Throttle("VentureBrowser.GatherBuddyLoaded", 1000)) GatherBuddyPresent = IsGatherBuddyLoaded();
+
         ImGuiEx.SetNextItemFullWidth();
-        if(ImGui.BeginCombo("##selectRet", SelectedCharacter != null ? $"{Censor.Character(SelectedCharacter.Name, SelectedCharacter.World)} - {Censor.Retainer(SelectedRetainer.Name)} - {SelectedRetainer.Level} {ExcelJobHelper.GetJobNameById(SelectedRetainer.Job)}" : "Select a retainer...", ImGuiComboFlags.HeightLarge))
+        if(ImGui.BeginCombo("##selectRet", SelectedCharacter != null ? $"{Censor.Character(SelectedCharacter.Name, SelectedCharacter.World)} - {Censor.Retainer(SelectedRetainer.Name)} - {SelectedRetainer.Level} {ExcelJobHelper.GetJobNameById(SelectedRetainer.Job)}" : Loc.T("Select a retainer..."), ImGuiComboFlags.HeightLarge))
         {
             foreach(var x in C.OfflineData.OrderBy(x => !C.NoCurrentCharaOnTop && x.CID == Player.CID ? 0 : 1))
             {
@@ -69,15 +81,15 @@ internal class VentureBrowser : Window
             var adata = Utils.GetAdditionalData(SelectedCharacter.CID, SelectedRetainer.Name);
             if(VentureUtils.IsDoL(SelectedRetainer.Job))
             {
-                ImGuiEx.TextCentered($"{Lang.CharLevel}{SelectedRetainer.Level} {ExcelJobHelper.GetJobNameById(SelectedRetainer.Job)} | Gathering: {adata.Gathering} ({adata.Gathering / (float)MaxGathering:P0}) | Perception: {adata.Perception} ({adata.Perception / (float)MaxPerception:P0})");
+                ImGuiEx.TextCentered($"{Lang.CharLevel}{SelectedRetainer.Level} {ExcelJobHelper.GetJobNameById(SelectedRetainer.Job)}{Loc.T(" | Gathering: ")}{adata.Gathering} ({adata.Gathering / (float)MaxGathering:P0}){Loc.T(" | Perception: ")}{adata.Perception} ({adata.Perception / (float)MaxPerception:P0})");
             }
             else
             {
-                ImGuiEx.TextCentered($"{Lang.CharLevel}{SelectedRetainer.Level} {ExcelJobHelper.GetJobNameById(SelectedRetainer.Job)} | Item Level: {adata.Ilvl} ({adata.Ilvl / (float)MaxPerception:P0})");
+                ImGuiEx.TextCentered($"{Lang.CharLevel}{SelectedRetainer.Level} {ExcelJobHelper.GetJobNameById(SelectedRetainer.Job)}{Loc.T(" | Item Level: ")}{adata.Ilvl} ({adata.Ilvl / (float)MaxPerception:P0})");
             }
             ImGuiEx.InputWithRightButtonsArea("VBrowser", delegate
             {
-                ImGui.InputTextWithHint("##search", "Filter...", ref search, 100);
+                ImGui.InputTextWithHint("##search", Loc.T("Filter..."), ref search, 100);
             }, delegate
             {
                 ImGuiEx.TextV($"{Lang.CharLevel}:");
@@ -92,7 +104,7 @@ internal class VentureBrowser : Window
             });
             if(adata.Gathering == -1 || adata.Perception == -1 || adata.Ilvl == -1 || SelectedRetainer.Level == 0)
             {
-                ImGuiEx.TextWrapped($"Data is absent for this retainer. Access retainer bell and select that retainer to populate data.");
+                ImGuiEx.TextWrapped(Loc.T("Data is absent for this retainer. Access retainer bell and select that retainer to populate data."));
             }
             else
             {
@@ -125,16 +137,17 @@ internal class VentureBrowser : Window
                 {
                     ImGui.TableSetupScrollFreeze(0, 1);
                     ImGui.TableSetupColumn(Lang.CharLevel);
-                    ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
+                    ImGui.TableSetupColumn(Loc.T("Name"), ImGuiTableColumnFlags.WidthStretch);
                     ImGui.TableSetupColumn(Data.FirstOrDefault()?.IsDol == true ? Lang.CharPlant : Lang.CharItemLevel);
                     ImGui.TableSetupColumn("☆☆☆☆");
                     ImGui.TableSetupColumn("★☆☆☆");
                     ImGui.TableSetupColumn("★★☆☆");
                     ImGui.TableSetupColumn("★★★☆");
                     ImGui.TableSetupColumn("★★★★");
-                    ImGui.TableSetupColumn("Unlocked");
+                    ImGui.TableSetupColumn(Loc.T("Unlocked"));
                     ImGui.TableHeadersRow();
 
+                    var priceTarget = VenturePriceLookup.Current;
                     foreach(var x in Data.Where(x => x.VentureName.Contains(search, StringComparison.OrdinalIgnoreCase) && x.VentureLevel >= minLevel && x.VentureLevel <= maxLevel))
                     {
                         var n = x.IsDol ? Lang.CharP : Lang.CharItemLevel;
@@ -143,14 +156,18 @@ internal class VentureBrowser : Window
                         ImGuiEx.TextCentered(SelectedRetainer.Level >= x.VentureLevel ? ImGuiColors.ParsedGreen : ImGuiColors.DalamudRed, $"{x.VentureLevel}");
                         ImGui.TableNextColumn();
                         ImGuiEx.Text($"{x.VentureName}");
-                        if(ImGui.SmallButton($"To planner##{x.ID}"))
+                        if(ImGui.SmallButton($"{Loc.T("To planner")}##{x.ID}"))
                         {
                             adata.VenturePlan.List.Add(new(x.ID));
                         }
-                        ImGui.SameLine();
-                        if(ImGui.SmallButton($"Check price##{x.ID}"))
+                        if(priceTarget != VenturePriceLookup.Target.None && x.ItemID != 0)
                         {
-                            Svc.Commands.ProcessCommand($"/pmb {x.ItemID}");
+                            ImGui.SameLine();
+                            if(ImGui.SmallButton($"{Loc.T("Check price")}##{x.ID}"))
+                            {
+                                VenturePriceLookup.Open(priceTarget, x.ItemID);
+                            }
+                            ImGuiEx.Tooltip(VenturePriceLookup.Tooltip(priceTarget));
                         }
                         ImGui.TableNextColumn();
                         ImGuiEx.TextCentered(x.AvailableByGear ? ImGuiColors.ParsedGreen : ImGuiColors.DalamudRed, $"{x.IlvlGathering}");
@@ -183,18 +200,20 @@ internal class VentureBrowser : Window
 
                         if(x.IsDol)
                         {
-                            ImGuiEx.Text(x.Gathered ? ImGuiColors.ParsedGreen : ImGuiColors.DalamudRed, x.Gathered ? "Yes" : "No");
-                            if(!x.Gathered && GatherBuddyPresent)
+                            ImGuiEx.Text(x.Gathered ? ImGuiColors.ParsedGreen : ImGuiColors.DalamudRed, x.Gathered ? Loc.T("Yes") : Loc.T("No"));
+                            if(!x.Gathered && GatherBuddyPresent && !string.IsNullOrWhiteSpace(x.VentureName))
                             {
-                                if(ImGui.SmallButton($"Gather##{x.ID}"))
+                                if(ImGui.SmallButton($"{Loc.T("Gather")}##{x.ID}"))
                                 {
-                                    Svc.Commands.ProcessCommand($"/gather {x.VentureName}");
+                                    // 漁師探險的物品是魚，GatherBuddy 的 /gather 只找採集物，魚要走 /gatherfish。
+                                    var command = SelectedRetainer?.Job == (uint)Job.FSH ? "/gatherfish" : "/gather";
+                                    Svc.Commands.ProcessCommand($"{command} {x.VentureName}");
                                 }
                             }
                         }
                         else
                         {
-                            ImGuiEx.Text($"Always");
+                            ImGuiEx.Text(Loc.T("Always"));
                         }
                     }
 

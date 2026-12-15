@@ -3,6 +3,7 @@ using ECommons.Configuration;
 using ECommons.ExcelServices;
 using ECommons.MathHelpers;
 using Lumina.Excel.Sheets;
+using System.Runtime.CompilerServices;
 using Action = System.Action;
 
 namespace AutoRetainer.UI.NeoUI.InventoryManagementEntries;
@@ -18,12 +19,12 @@ public static unsafe class InventoryManagementCommon
     private static bool Modified = false;
     public static void DrawListNew(List<uint> list, Action<uint> additionalButtons = null)
     {
-        if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Copy, "Copy to Clipboard"))
+        if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Copy, Loc.T("Copy to Clipboard")))
         {
             Copy(EzConfig.DefaultSerializationFactory.Serialize(list, false));
         }
         ImGui.SameLine();
-        if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Paste, "Merge with Clipboard", ImGuiEx.Ctrl))
+        if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Paste, Loc.T("Merge with Clipboard"), ImGuiEx.Ctrl))
         {
             try
             {
@@ -45,32 +46,32 @@ public static unsafe class InventoryManagementCommon
                 e.Log();
             }
         }
-        ImGuiEx.Tooltip("Hold CTRL and click");
-        ImGuiEx.TreeNodeCollapsingHeader("Mass addition/removal", () =>
+        ImGuiEx.Tooltip(Loc.T("Hold CTRL and click"));
+        ImGuiEx.TreeNodeCollapsingHeader(Loc.T("Mass addition/removal"), () =>
         {
-            ImGui.SetNextItemWidth(200f);
-            if(ImGui.BeginCombo("Select Categories", SelectedCategories.Count != 0 ? $"{SelectedCategories.Count} selected" : "None selected", ImGuiComboFlags.HeightLarge))
+            ImGui.SetNextItemWidth(200f.Scale());
+            if(ImGui.BeginCombo(Loc.T("Select Categories"), SelectedCategories.Count != 0 ? string.Format(Loc.T("{0} selected"), SelectedCategories.Count) : Loc.T("None selected"), ImGuiComboFlags.HeightLarge))
             {
-                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Plus, "All"))
+                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Plus, Loc.T("All")))
                 {
                     SelectedCategories.Clear();
                     SelectedCategories.UnionWith(Svc.Data.GetExcelSheet<ItemUICategory>().Where(x => x.Name != "").Select(x => x.RowId));
                     Modified = true;
                 }
                 ImGui.SameLine();
-                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Minus, "None"))
+                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Minus, Loc.T("None")))
                 {
                     SelectedCategories.Clear();
                     Modified = true;
                 }
                 ImGui.SameLine();
-                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Hammer, "+Main/offhand"))
+                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.Hammer, Loc.T("+Main/offhand")))
                 {
                     SelectedCategories.Add(Utils.WeaponsUICategories);
                     Modified = true;
                 }
                 ImGui.SameLine();
-                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.User, "+Armor"))
+                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.User, Loc.T("+Armor")))
                 {
                     SelectedCategories.Add(Utils.ArmorsUICategories);
                     Modified = true;
@@ -86,10 +87,10 @@ public static unsafe class InventoryManagementCommon
 
             if(SelectedCategories.Count > 0)
             {
-                ImGui.SetNextItemWidth(200f);
-                Modified |= ImGui.InputText($"Filter by name", ref ItemSearch, 100);
-                ImGui.SetNextItemWidth(200f);
-                if(ImGui.BeginCombo("Select rarity", Rarities.Any() ? $"{Rarities.Print()}" : "Any rarity", ImGuiComboFlags.HeightLarge))
+                ImGui.SetNextItemWidth(200f.Scale());
+                Modified |= ImGui.InputText(Loc.T("Filter by name"), ref ItemSearch, 100);
+                ImGui.SetNextItemWidth(200f.Scale());
+                if(ImGui.BeginCombo(Loc.T("Select rarity"), Rarities.Any() ? $"{Rarities.Print()}" : Loc.T("Any rarity"), ImGuiComboFlags.HeightLarge))
                 {
                     foreach(var r in Enum.GetValues<ItemRarity>())
                     {
@@ -97,11 +98,11 @@ public static unsafe class InventoryManagementCommon
                     }
                     ImGui.EndCombo();
                 }
-                ImGui.SetNextItemWidth(200f);
-                Modified |= ImGui.InputInt("Minimum item level", ref ItemLevelMin);
-                ImGui.SetNextItemWidth(200f);
-                Modified |= ImGui.InputInt("Maximum item level", ref ItemLevelMax);
-                Modified |= ImGuiEx.Checkbox("Tradeable", ref Tradeable);
+                ImGui.SetNextItemWidth(200f.Scale());
+                Modified |= ImGui.InputInt(Loc.T("Minimum item level"), ref ItemLevelMin);
+                ImGui.SetNextItemWidth(200f.Scale());
+                Modified |= ImGui.InputInt(Loc.T("Maximum item level"), ref ItemLevelMax);
+                Modified |= ImGuiEx.Checkbox(Loc.T("Tradeable"), ref Tradeable);
 
                 if(Modified)
                 {
@@ -114,7 +115,7 @@ public static unsafe class InventoryManagementCommon
                     && (ItemSearch == "" || x.Name.ToString().Contains(ItemSearch, StringComparison.OrdinalIgnoreCase))
                     ).ToList();
                 }
-                if(ImGuiEx.CollapsingHeader($"Selected {SelectedItems.Count} items, among which {SelectedItems.Count(x => list.Contains(x.RowId))} already present in list###counter"))
+                if(ImGuiEx.CollapsingHeader(string.Format(Loc.T("Selected {0} items, among which {1} already present in list"), SelectedItems.Count, SelectedItems.Count(x => list.Contains(x.RowId))) + "###counter"))
                 {
                     var actions = new List<Action>();
                     foreach(var x in SelectedItems)
@@ -123,7 +124,7 @@ public static unsafe class InventoryManagementCommon
                         {
                             if(ThreadLoadImageHandler.TryGetIconTextureWrap(x.Icon, false, out var tex))
                             {
-                                ImGui.Image(tex.ImGuiHandle, new(ImGuiHelpers.GetButtonSize("X").Y));
+                                ImGui.Image(tex.Handle, new(ImGuiHelpers.GetButtonSize("X").Y));
                                 Tooltip();
                                 ImGui.SameLine();
                             }
@@ -134,14 +135,14 @@ public static unsafe class InventoryManagementCommon
                             {
                                 if(!list.Contains(x.RowId))
                                 {
-                                    if(ImGuiEx.HoveredAndClicked("Click to add this single item to list immediately"))
+                                    if(ImGuiEx.HoveredAndClicked(Loc.T("Click to add this single item to list immediately")))
                                     {
                                         list.Add(x.RowId);
                                     }
                                 }
                                 else
                                 {
-                                    if(ImGuiEx.HoveredAndClicked("Right click to add this single item to list immediately", ImGuiMouseButton.Right))
+                                    if(ImGuiEx.HoveredAndClicked(Loc.T("Right click to remove this single item from list immediately"), ImGuiMouseButton.Right))
                                     {
                                         list.Remove(x.RowId);
                                     }
@@ -149,144 +150,172 @@ public static unsafe class InventoryManagementCommon
                             }
                         });
                     }
-                    var draw = ImGuiEx.Pagination([.. actions], 100, 10);
+                    var draw = ImGuiEx.Pagination("AutoRetainerIMItemPicker", [.. actions], 100, 10);
                     ImGuiEx.EzTableColumns("cols", draw, Math.Max(1, (int)ImGui.GetContentRegionAvail().X / 150));
                 }
-                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.PlusSquare, "Add these items to list", ImGuiEx.Ctrl))
+                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.PlusSquare, Loc.T("Add these items to list"), ImGuiEx.Ctrl))
                 {
                     foreach(var x in SelectedItems)
                     {
                         if(!list.Contains(x.RowId)) list.Add(x.RowId);
                     }
                 }
-                ImGuiEx.Tooltip("Hold CTRL and click");
-                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.MinusSquare, "Remove these items to list", ImGuiEx.Ctrl))
+                ImGuiEx.Tooltip(Loc.T("Hold CTRL and click"));
+                if(ImGuiEx.IconButtonWithText(FontAwesomeIcon.MinusSquare, Loc.T("Remove these items to list"), ImGuiEx.Ctrl))
                 {
                     foreach(var x in SelectedItems)
                     {
                         list.Remove(x.RowId);
                     }
                 }
-                ImGuiEx.Tooltip("Hold CTRL and click");
+                ImGuiEx.Tooltip(Loc.T("Hold CTRL and click"));
             }
         });
 
-        Dictionary<uint, List<uint>> Categories = [];
-        Dictionary<uint, List<Item>> ItemsByCategories = [];
+        var view = GetListView(list);
+        CurrentAdditionalButtons = additionalButtons;
+        try
+        {
+            foreach(var cat in view.Categories)
+            {
+                if(ImGui.BeginTable("IMList", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+                {
+                    Action postTableAction = null;
+                    ImGui.TableSetupColumn("###1");
+                    ImGui.TableSetupColumn(cat.Header, ImGuiTableColumnFlags.WidthStretch);
+                    ImGui.TableSetupColumn("###2");
+                    ImGui.TableHeadersRow();
+
+                    var pages = ImGuiEx.Pagination(cat.PaginationId, cat.Actions, out var paginator, 300, 10);
+                    if(paginator != null)
+                    {
+                        ImGui.TableNextRow();
+                        ImGui.TableNextColumn();
+                        var curpos = ImGui.GetCursorPos();
+                        ImGuiEx.TextV("");
+                        postTableAction = DrawPaginatorAt(paginator, curpos);
+                    }
+                    foreach(var x in pages) x();
+                    ImGui.EndTable();
+                    postTableAction?.Invoke();
+                }
+            }
+        }
+        finally
+        {
+            CurrentAdditionalButtons = null;
+        }
+    }
+
+    /// <summary>
+    /// 清單下方分類表格要畫的東西，依清單內容快取：分組、標題字串與每一列的繪製動作只在清單內容（筆數或任一項）變了才重建，
+    /// 畫面開著時不再每幀為每一項配置閉包與字串。分組與列的順序和每幀重建時相同（照清單順序、分類依第一次出現排）。
+    /// </summary>
+    private sealed class ListView
+    {
+        public uint[] Snapshot = [];
+        public List<CategoryView> Categories = [];
+    }
+
+    private sealed class CategoryView
+    {
+        public string Header;
+        public string PaginationId;
+        public Action[] Actions;
+    }
+
+    private static readonly ConditionalWeakTable<List<uint>, ListView> ListViews = new();
+
+    /// <summary>列上的額外按鈕每幀由呼叫端傳入（常是新的委派），快取的列動作在畫的當下讀這裡，只在 <see cref="DrawListNew"/> 期間有值。</summary>
+    private static Action<uint> CurrentAdditionalButtons;
+
+    /// <summary>拆成方法是為了讓閉包只在真的有分頁時才配置（寫在迴圈裡會讓每個分類每幀都配一個）。</summary>
+    private static Action DrawPaginatorAt(Action paginator, Vector2 curpos)
+    {
+        return () =>
+        {
+            var cur = ImGui.GetCursorPos();
+            ImGui.SetCursorPos(curpos);
+            paginator();
+            ImGui.SetCursorPos(cur);
+        };
+    }
+
+    private static ListView GetListView(List<uint> list)
+    {
+        if(ListViews.TryGetValue(list, out var view) && SnapshotMatches(view.Snapshot, list)) return view;
+        view = BuildListView(list);
+        ListViews.AddOrUpdate(list, view);
+        return view;
+    }
+
+    private static bool SnapshotMatches(uint[] snapshot, List<uint> list)
+    {
+        if(snapshot.Length != list.Count) return false;
+        for(var i = 0; i < snapshot.Length; i++)
+        {
+            if(snapshot[i] != list[i]) return false;
+        }
+        return true;
+    }
+
+    private static ListView BuildListView(List<uint> list)
+    {
+        Dictionary<uint, List<Item>> itemsByCategories = [];
         foreach(var x in list)
         {
             var data = ExcelItemHelper.Get(x);
             if(data != null)
             {
-                if(!ItemsByCategories.TryGetValue(data.Value.ItemUICategory.RowId, out var lst))
+                if(!itemsByCategories.TryGetValue(data.Value.ItemUICategory.RowId, out var lst))
                 {
-                    ItemsByCategories[data.Value.ItemUICategory.RowId] = [];
-                    lst = ItemsByCategories[data.Value.ItemUICategory.RowId];
+                    itemsByCategories[data.Value.ItemUICategory.RowId] = [];
+                    lst = itemsByCategories[data.Value.ItemUICategory.RowId];
                 }
                 lst.Add(data.Value);
             }
         }
-        foreach(var cat in ItemsByCategories)
+        var view = new ListView { Snapshot = [.. list] };
+        foreach(var cat in itemsByCategories)
         {
-            var dataList = list.Select(ExcelItemHelper.Get);
-            var items = cat.Value;
-            if(ImGui.BeginTable("IMList", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+            var actions = new Action[cat.Value.Count];
+            for(var i = 0; i < actions.Length; i++) actions[i] = BuildRowAction(list, cat.Value[i]);
+            view.Categories.Add(new()
             {
-                var postTableAction = new List<Action>();
-                ImGui.TableSetupColumn($"###1");
-                ImGui.TableSetupColumn($"{Svc.Data.GetExcelSheet<ItemUICategory>().GetRow(cat.Key).Name}###name", ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableSetupColumn($"###2");
-                ImGui.TableHeadersRow();
-
-                var actions = new List<Action>();
-                foreach(var item in items)
-                {
-                    actions.Add(() =>
-                    {
-                        ImGui.PushID(item.RowId.ToString());
-                        ImGui.TableNextRow();
-                        ImGui.TableNextColumn();
-                        if(ThreadLoadImageHandler.TryGetIconTextureWrap(item.Icon, false, out var tex))
-                        {
-                            ImGui.Image(tex.ImGuiHandle, new(ImGuiHelpers.GetButtonSize("X").Y));
-                        }
-                        ImGui.TableNextColumn();
-                        ImGuiEx.TextV($"{item.Name}");
-                        ImGui.TableNextColumn();
-                        if(ImGuiEx.IconButton(FontAwesomeIcon.Trash))
-                        {
-                            new TickScheduler(() => list.Remove(item.RowId));
-                            InventoryCleanupCommon.SelectedPlan.IMAutoVendorHardIgnoreStack.Remove(item.RowId);
-                        }
-                        additionalButtons?.Invoke(item.RowId);
-                        ImGui.PopID();
-                    });
-                }
-                var pages = ImGuiEx.Pagination($"IMList.{cat.Key}", [.. actions], out var paginator, 300, 10);
-                if(paginator != null)
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    var curpos = ImGui.GetCursorPos();
-                    ImGuiEx.TextV("");
-                    postTableAction.Add(() =>
-                    {
-                        var cur = ImGui.GetCursorPos();
-                        ImGui.SetCursorPos(curpos);
-                        paginator();
-                        ImGui.SetCursorPos(cur);
-                    });
-                }
-                foreach(var x in pages) x();
-                ImGui.EndTable();
-                foreach(var x in postTableAction) x();
-            }
+                Header = $"{Svc.Data.GetExcelSheet<ItemUICategory>().GetRow(cat.Key).Name}###name",
+                PaginationId = $"IMList.{cat.Key}",
+                Actions = actions,
+            });
         }
+        return view;
     }
 
-    public static void ImportFromArDiscard(List<uint> target)
+    private static Action BuildRowAction(List<uint> list, Item item)
     {
-        if(ImGuiEx.Button("Import discard entries from Discard Helper", ImGuiEx.Ctrl))
+        var rowId = item.RowId;
+        var icon = item.Icon;
+        var id = rowId.ToString();
+        var name = $"{item.Name}";
+        return () =>
         {
-            try
+            ImGui.PushID(id);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            if(ThreadLoadImageHandler.TryGetIconTextureWrap(icon, false, out var tex))
             {
-                foreach(var x in EzConfig.LoadConfiguration<ARDiscardMiniConfig>(System.IO.Path.Combine(Svc.PluginInterface.ConfigDirectory.Parent.FullName, "ARDiscard.json")).DiscardingItems)
-                {
-                    if(!target.Contains(x) && !InventoryCleanupCommon.SelectedPlan.IMProtectList.Contains(x))
-                    {
-                        target.Add(x);
-                    }
-                }
+                ImGui.Image(tex.Handle, new(ImGuiHelpers.GetButtonSize("X").Y));
             }
-            catch(Exception ex)
+            ImGui.TableNextColumn();
+            ImGuiEx.TextV(name);
+            ImGui.TableNextColumn();
+            if(ImGuiEx.IconButton(FontAwesomeIcon.Trash))
             {
-                ex.Log();
+                new TickScheduler(() => list.Remove(rowId));
+                InventoryCleanupCommon.SelectedPlan.IMAutoVendorHardIgnoreStack.Remove(rowId);
             }
-        }
-        ImGuiEx.HelpMarker("If you're using Discard Helper plugin, you may import entries from it using this button. They will be merged with your existing entries. Hold CTRL and click.");
-    }
-
-    public static void ImportBlacklistFromArDiscard()
-    {
-        var s = InventoryCleanupCommon.SelectedPlan;
-        if(ImGuiEx.Button("Import blacklisted entries from Discard Helper", ImGuiEx.Ctrl))
-        {
-            try
-            {
-                foreach(var x in EzConfig.LoadConfiguration<ARDiscardMiniConfig>(System.IO.Path.Combine(Svc.PluginInterface.ConfigDirectory.Parent.FullName, "ARDiscard.json")).DiscardingItems)
-                {
-                    if(!s.IMProtectList.Contains(x))
-                    {
-                        s.IMProtectList.Add(x);
-                    }
-                }
-            }
-            catch(Exception ex)
-            {
-                ex.Log();
-            }
-        }
-        ImGuiEx.HelpMarker("If you're using Discard Helper plugin, you may import entries from it using this button. They will be merged with your existing entries. Hold CTRL and click.");
+            CurrentAdditionalButtons?.Invoke(rowId);
+            ImGui.PopID();
+        };
     }
 
     private static void DrawListOfItems(List<uint> ItemList)
@@ -312,7 +341,7 @@ public static unsafe class InventoryManagementCommon
             {
                 if(ThreadLoadImageHandler.TryGetIconTextureWrap(data.Icon, false, out var tex))
                 {
-                    ImGui.Image(tex.ImGuiHandle, new(ImGuiHelpers.GetButtonSize("X").Y));
+                    ImGui.Image(tex.Handle, new(ImGuiHelpers.GetButtonSize("X").Y));
                     ImGui.SameLine();
                 }
                 ImGuiEx.Text($"{data.GetName()}");
