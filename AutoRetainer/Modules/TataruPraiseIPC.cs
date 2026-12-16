@@ -56,7 +56,10 @@ internal static class TataruPraiseIPC
     /// <param name="category">情境字串，用 <see cref="CategoryVoyage"/>、<see cref="CategoryRetainer"/>
     /// 或 <see cref="CategoryExpertDelivery"/>。</param>
     /// <param name="reason">寫進記錄用的來源描述，讓 log 分得出是哪一條邊觸發的。</param>
-    internal static void TryPraise(string category, string reason)
+    internal static void TryPraise(string category, string reason) => Invoke(TagPraise, "Praise", category, reason, askAvailableFor: true);
+
+    /// <summary>呼叫 <paramref name="tag"/>（<c>Func&lt;string, bool&gt;</c>）並記下結果；<paramref name="askAvailableFor"/> 為真時先用同一個字串問 <see cref="TagIsAvailableFor"/>。</summary>
+    private static void Invoke(string tag, string verb, string arg, string reason, bool askAvailableFor)
     {
         if(!C.TataruPraiseOnCompletion) return;
 
@@ -66,15 +69,15 @@ internal static class TataruPraiseIPC
             // 或這個情境一句已合成的都沒有，都在這裡擋掉。
             // 🔴 不要退回去問 IsAvailable：那個問的是「整池」，於是「潛艇有句子、僱員一句都沒有」
             //    這種情況它照樣回 true，這道閘門等於白做。
-            if(!Svc.PluginInterface.GetIpcSubscriber<string, bool>(TagIsAvailableFor).InvokeFunc(category)) return;
+            if(askAvailableFor && !Svc.PluginInterface.GetIpcSubscriber<string, bool>(TagIsAvailableFor).InvokeFunc(arg)) return;
 
-            var accepted = Svc.PluginInterface.GetIpcSubscriber<string, bool>(TagPraise).InvokeFunc(category);
+            var accepted = Svc.PluginInterface.GetIpcSubscriber<string, bool>(tag).InvokeFunc(arg);
             // 🔴 真的出聲(true)才寫 Information：要使用者回報的診斷。
             //    回 false 是預期中的正常結果(IsAvailableFor 刻意不看冷卻，冷卻中照樣回 true)，每輪都會走到，降到 Debug 免得洗版。
             if(accepted)
-                PluginLog.Information($"[TataruPraise] {reason}：Praise(「{category}」) 回傳 {accepted}。");
+                PluginLog.Information($"[TataruPraise] {reason}：{verb}(「{arg}」) 回傳 {accepted}。");
             else
-                PluginLog.Debug($"[TataruPraise] {reason}：Praise(「{category}」) 回傳 {accepted}。");
+                PluginLog.Debug($"[TataruPraise] {reason}：{verb}(「{arg}」) 回傳 {accepted}。");
         }
         catch(IpcNotReadyError)
         {
@@ -91,25 +94,5 @@ internal static class TataruPraiseIPC
     /// </summary>
     /// <param name="text">要念的句子；TataruPraise 的即時合成要求中文句子帶標點。</param>
     /// <param name="reason">寫進記錄用的來源描述。</param>
-    internal static void TrySpeak(string text, string reason)
-    {
-        if(!C.TataruPraiseOnCompletion) return;
-
-        try
-        {
-            var accepted = Svc.PluginInterface.GetIpcSubscriber<string, bool>(TagSpeak).InvokeFunc(text);
-            if(accepted)
-                PluginLog.Information($"[TataruPraise] {reason}：Speak(「{text}」) 回傳 {accepted}。");
-            else
-                PluginLog.Debug($"[TataruPraise] {reason}：Speak(「{text}」) 回傳 {accepted}。");
-        }
-        catch(IpcNotReadyError)
-        {
-            // 對方沒安裝／沒載入：正常狀態，不寫 log。
-        }
-        catch(Exception e)
-        {
-            PluginLog.Information($"[TataruPraise] 呼叫失敗({reason})：{e.Message}");
-        }
-    }
+    internal static void TrySpeak(string text, string reason) => Invoke(TagSpeak, "Speak", text, reason, askAvailableFor: false);
 }
