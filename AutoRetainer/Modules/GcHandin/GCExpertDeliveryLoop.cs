@@ -438,7 +438,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
             //    而這個查詢會掃過**每一個角色的每一個僱員**(UI 每幀、開跑前驗證各一次)。
             //    語意完全相同:新建的條目 EntrustPlan 是 Guid.Empty,而上面那道閘門已經排除了
             //    「選的計畫是 Guid.Empty」,所以空條目永遠不可能命中。
-            var key = GetAdditionalDataKey(data.CID, name);
+            var key = Utils.GetAdditionalDataKeyCached(data.CID, name);
             if(C.AdditionalData.TryGetValue(key, out var additional) && additional.EntrustPlan == C.ExpertDeliveryLoopEntrustPlan)
             {
                 count++;
@@ -446,19 +446,6 @@ internal static unsafe partial class GCExpertDeliveryLoop
             }
         }
         return count;
-    }
-
-    // 鍵字串只由（CID、名字）決定，組一次就留著（＝Utils.GetAdditionalDataKey(cid, name, false)）。只在主執行緒用。
-    private static readonly Dictionary<(ulong CID, string Name), string> AdditionalDataKeys = [];
-
-    private static string GetAdditionalDataKey(ulong cid, string name)
-    {
-        if(!AdditionalDataKeys.TryGetValue((cid, name), out var key))
-        {
-            key = Utils.GetAdditionalDataKey(cid, name, false);
-            AdditionalDataKeys[(cid, name)] = key;
-        }
-        return key;
     }
 
     /// <summary>目前登入這個角色的僱員名單。</summary>

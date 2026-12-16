@@ -205,6 +205,20 @@ public static unsafe partial class Utils
         return key;
     }
 
+    // 鍵字串只由（CID、名字）決定，組一次就留著。只在框架執行緒用。
+    private static readonly Dictionary<(ulong CID, string Name), string> AdditionalDataKeyCache = [];
+
+    /// <summary>＝<c>GetAdditionalDataKey(cid, name, false)</c>（不建立條目），但同一組（CID、名字）只組一次字串。</summary>
+    internal static string GetAdditionalDataKeyCached(ulong cid, string name)
+    {
+        if(!AdditionalDataKeyCache.TryGetValue((cid, name), out var key))
+        {
+            key = GetAdditionalDataKey(cid, name, false);
+            AdditionalDataKeyCache[(cid, name)] = key;
+        }
+        return key;
+    }
+
     internal static bool IsCurrentRetainerEnabled()
     {
         return TryGetCurrentRetainer(out var ret) && C.SelectedRetainers.TryGetValue(Svc.PlayerState.ContentId, out var rets) && rets.Contains(ret);

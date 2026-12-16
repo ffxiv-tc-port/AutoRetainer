@@ -20,7 +20,6 @@ internal static class EntrustCapacityForecast
     private static readonly Dictionary<ulong, List<Sample>> Samples = [];
     private static readonly Dictionary<ulong, long> LiveSeenAt = [];
     private static readonly Dictionary<ulong, CapacityState> States = [];
-    private static readonly Dictionary<(ulong CID, string Name), string> AdditionalDataKeys = [];
     private static long NextTickAt;
     private static bool TickFailed;
 
@@ -40,12 +39,7 @@ internal static class EntrustCapacityForecast
     private static bool IsPlanRetainer(ulong cid, string name)
     {
         if(name.IsNullOrEmpty()) return false;
-        if(!AdditionalDataKeys.TryGetValue((cid, name), out var key))
-        {
-            key = Utils.GetAdditionalDataKey(cid, name, false);
-            AdditionalDataKeys[(cid, name)] = key;
-        }
-        return C.AdditionalData.TryGetValue(key, out var ad) && IsDeliverablePlan(ad.EntrustPlan);
+        return C.AdditionalData.TryGetValue(Utils.GetAdditionalDataKeyCached(cid, name), out var ad) && IsDeliverablePlan(ad.EntrustPlan);
     }
 
     internal record struct Measurement(int PlanRetainers, int Unknown, int Used, long VentureProxyAt)
