@@ -76,11 +76,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
         }
 
         var cid = BatchCIDs[BatchIndex];
-        if(!C.OfflineData.TryGetFirst(x => x.CID == cid, out var data))
-        {
-            Stop(string.Format(Loc.T(SharedText.StoppedNextCharacterDataGone), cid));
-            return;
-        }
+        if(!TryGetCharacterOrStop(cid, out var data)) return;
 
         if(Player.Available && Player.CID == cid)
         {
@@ -125,11 +121,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
             if(RelogRetry.Sent > 0) PluginLog.Information($"[ExpertDeliveryLoop] The switch to CID {currentCID} needed {RelogRetry.Sent} resend(s).");
             RelogTargetCID = 0;
             RelogRetry.Reset();
-            if(!C.OfflineData.TryGetFirst(x => x.CID == currentCID, out var data))
-            {
-                Stop(string.Format(Loc.T(SharedText.StoppedNextCharacterDataGone), currentCID));
-                return;
-            }
+            if(!TryGetCharacterOrStop(currentCID, out var data)) return;
             if(Reconnect.Waiting) RestartCharacterAfterReconnect(data);
             else BeginCharacterOrStop(data);
             return;
@@ -196,11 +188,7 @@ internal static unsafe partial class GCExpertDeliveryLoop
             return true;
         }
 
-        if(!C.OfflineData.TryGetFirst(x => x.CID == RelogTargetCID, out var data))
-        {
-            Stop(string.Format(Loc.T(SharedText.StoppedNextCharacterDataGone), RelogTargetCID));
-            return true;
-        }
+        if(!TryGetCharacterOrStop(RelogTargetCID, out var data)) return true;
         if(!MultiMode.Relog(data, out var error, RelogReason.ExpertDeliveryLoop))
         {
             // 沒送成不算一次；重新等滿持續時間再試，總上限照舊收尾。
@@ -226,6 +214,14 @@ internal static unsafe partial class GCExpertDeliveryLoop
     /// <summary>換角等待中，未登入時准許 <see cref="BailoutManager"/> 關連線錯誤視窗、從角色選擇畫面退回標題（仍受它自己的設定開關節制）。
     /// 連線錯誤之後遊戲會停在角色選擇畫面，不退回標題就沒有地方可以重送。</summary>
     internal static bool WantsLoginBailout => Running && CurrentPhase == Phase.RelogWait && !IPC.Suppressed;
+
+    /// <summary>找這個角色的離線資料；找不到就以「下一個角色的資料不見了」停下並回 false。</summary>
+    private static bool TryGetCharacterOrStop(ulong cid, out OfflineCharacterData data)
+    {
+        if(C.OfflineData.TryGetFirst(x => x.CID == cid, out data)) return true;
+        Stop(string.Format(Loc.T(SharedText.StoppedNextCharacterDataGone), cid));
+        return false;
+    }
 
     private static bool IsConnectionErrorWindowOpen() => TryGetAddonByName<AtkUnitBase>("Dialogue", out var addon) && IsAddonReady(addon);
 
