@@ -407,27 +407,11 @@ internal static unsafe partial class GCExpertDeliveryLoop
     private static int MatchRetainers(OfflineCharacterData data, List<string> result, string only)
     {
         if(data == null) return 0;
-        var count = 0;
-
-        if(C.ExpertDeliveryLoopManualRetainers)
-        {
-            var names = GetRetainerNames(data.CID);
-            foreach(var retainer in data.RetainerData)
-            {
-                var name = retainer.Name.ToString();
-                if(name.IsNullOrEmpty()) continue;
-                if(only != null && name != only) continue;
-                if(names.Contains(name))
-                {
-                    count++;
-                    result?.Add(name);
-                }
-            }
-            return count;
-        }
-
+        var manual = C.ExpertDeliveryLoopManualRetainers;
         // 🔴 沒選計畫時回空清單而不是「全部」。「還沒設定」與「要對每個僱員做」是兩回事。
-        if(C.ExpertDeliveryLoopEntrustPlan == Guid.Empty) return 0;
+        if(!manual && C.ExpertDeliveryLoopEntrustPlan == Guid.Empty) return 0;
+        var names = manual ? GetRetainerNames(data.CID) : null;
+        var count = 0;
 
         foreach(var retainer in data.RetainerData)
         {
@@ -438,8 +422,9 @@ internal static unsafe partial class GCExpertDeliveryLoop
             //    而這個查詢會掃過**每一個角色的每一個僱員**(UI 每幀、開跑前驗證各一次)。
             //    語意完全相同:新建的條目 EntrustPlan 是 Guid.Empty,而上面那道閘門已經排除了
             //    「選的計畫是 Guid.Empty」,所以空條目永遠不可能命中。
-            var key = Utils.GetAdditionalDataKeyCached(data.CID, name);
-            if(C.AdditionalData.TryGetValue(key, out var additional) && additional.EntrustPlan == C.ExpertDeliveryLoopEntrustPlan)
+            if(manual
+                ? names.Contains(name)
+                : C.AdditionalData.TryGetValue(Utils.GetAdditionalDataKeyCached(data.CID, name), out var additional) && additional.EntrustPlan == C.ExpertDeliveryLoopEntrustPlan)
             {
                 count++;
                 result?.Add(name);
