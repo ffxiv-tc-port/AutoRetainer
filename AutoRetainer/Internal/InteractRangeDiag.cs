@@ -8,7 +8,7 @@ namespace AutoRetainer.Internal;
 /// 傳喚鈴互動距離的對照診斷：手寫常數（<see cref="Utils.GetValidInteractionDistance"/>）對遊戲 <c>EventFramework.CheckInteractRange</c>。
 /// </summary>
 /// <remarks>
-/// 🔴 只記錄，不影響要不要互動；只在框架執行緒呼叫（任務管理器的步驟），傳進來的物件是同一幀取的。
+/// 🔴 <see cref="CompareBell"/> 只記錄，不影響要不要互動（遊戲說不行時的走近在 <c>TaskApproachBellUntilInRange</c>，共用 <see cref="AskGame"/>）；只在框架執行緒呼叫（任務管理器的步驟），傳進來的物件是同一幀取的。
 /// 每次載入第一次問得到遊戲答案時記一行（一致也記，當校準錨）；之後只記不一致，同一種 30 秒一行。
 /// </remarks>
 internal static unsafe class InteractRangeDiag
@@ -57,7 +57,7 @@ internal static unsafe class InteractRangeDiag
     }
 
     /// <returns><see langword="null"/>＝問不到（函式沒解析到，或單例還沒建立）。</returns>
-    private static bool? AskGame(IGameObject player, IGameObject target)
+    internal static bool? AskGame(IGameObject player, IGameObject target)
     {
         if(EventFramework.MemberFunctionPointers.CheckInteractRange is null) return null;
         try

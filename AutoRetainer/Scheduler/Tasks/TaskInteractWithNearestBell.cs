@@ -24,6 +24,7 @@ internal static unsafe class TaskInteractWithNearestBell
             }
         }, "ApproachWorkshopBell");
         P.TaskManager.Enqueue(PlayerWorldHandlers.SelectNearestBell);
+        TaskApproachBellUntilInRange.Enqueue();
         if(interact)
         {
             P.TaskManager.Enqueue(() => { P.IsInteractionAutomatic = true; }, "Mark interaction as automatic");
