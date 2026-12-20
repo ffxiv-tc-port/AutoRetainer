@@ -29,4 +29,17 @@ internal static class BellApproachRules
         if(elapsedMs > GiveUpMs || distance > startDistance + MaxDriftAway) return BellApproachAction.GiveUp;
         return BellApproachAction.Walk;
     }
+
+    /// <summary>
+    /// 放棄時已在常數門檻外（後面的互動步驟只認常數門檻，會等到佇列逾時）＝轉向鈴走回門檻內。
+    /// 只看常數門檻：走回來的目的是回到改前「照常數直接互動」的狀態；上限同 <see cref="Decide"/>。
+    /// </summary>
+    /// <param name="elapsedMs">從開始走回起算。</param>
+    /// <param name="startDistance">開始走回時的距離。</param>
+    internal static BellApproachAction DecideReturn(bool constant, long elapsedMs, float distance, float startDistance)
+    {
+        if(constant) return BellApproachAction.Arrived;
+        if(elapsedMs > GiveUpMs || distance > startDistance + MaxDriftAway) return BellApproachAction.GiveUp;
+        return BellApproachAction.Walk;
+    }
 }
