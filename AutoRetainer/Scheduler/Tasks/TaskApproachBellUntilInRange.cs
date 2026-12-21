@@ -198,7 +198,7 @@ internal static unsafe class TaskApproachBellUntilInRange
         var repeat = key == LastNoticeKey && now - LastNoticeAt < NoticeRepeatMs;
         LastNoticeKey = key;
         LastNoticeAt = now;
-        var detail = $"[BellRange] 遊戲判定傳喚鈴不在互動範圍，往前走 {elapsed} ms 仍不接受（{StartDistance:F2} m → {distance:F2} m，常數門檻 {limit:F2} m）；改照常數門檻直接互動。鈴 0x{baseId:X}，區域 {key.Item2}";
+        var detail = $"[BellRange] 遊戲判定傳喚鈴不在互動範圍，往前走 {elapsed} ms 仍不接受（{StartDistance:F2} m → {distance:F2} m，常數門檻 {limit:F2} m）；停止往前走，改照常數門檻：門檻內就直接互動，超出則先轉向傳喚鈴走回門檻內。鈴 0x{baseId:X}，區域 {key.Item2}";
         if(repeat)
         {
             PluginLog.Debug(detail);
