@@ -205,6 +205,6 @@ internal static unsafe class TaskApproachBellUntilInRange
             return;
         }
         PluginLog.Information(detail);
-        DuoLog.Information(Loc.T("Summoning bell: the game says the bell is still out of reach after walking closer, so AutoRetainer will try to use it at the current distance as before."));
+        DuoLog.Information(Loc.T("Summoning bell: the game says the bell is still out of reach after walking closer, so AutoRetainer stops walking and uses its fixed distance check: it tries the bell right away if within that distance, otherwise it first walks back within it."));
     }
 }
