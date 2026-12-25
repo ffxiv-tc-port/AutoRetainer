@@ -187,6 +187,7 @@ internal static unsafe class OfflineDataManager
             if(playerHasFCTag && (fc->Id == 0 || fcName[0] == 0)) return;
             data.FCID = fc->Id;
             if(!C.FCData.ContainsKey(fc->Id)) C.FCData[fc->Id] = new();
+            C.FCData[fc->Id].ID = fc->Id;
             if(fcName[0] != 0 && fcName.IndexOf((byte)0) >= 0)
             {
                 // Span<byte>.Read() 是 ECommons 的有界讀取（只掃這 22 bytes）。
