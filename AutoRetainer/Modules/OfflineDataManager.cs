@@ -32,8 +32,31 @@ internal static unsafe class OfflineDataManager
         });
     }
 
+    // 換角前後的登出／登入／開鈴／公會房屋紀錄只標記要存，關鈴、定期存檔、設定視窗、卸載等任何一次 EzConfig.Save 都會一併寫出；
+    // 都沒發生就在第一次標記後 2 分鐘存一次。被延後的只有登入中會一再重讀的快照，關鈴（僱員探險結果）照舊立刻存。
+    private const long DeferredSaveMaxDelayMs = 120_000;
+    private static readonly DeferredSaveGate DeferredSave = new(DeferredSaveMaxDelayMs);
+    private static bool DeferredSaveHooked;
+
+    internal static void RequestDeferredSave()
+    {
+        if(!DeferredSaveHooked)
+        {
+            EzConfig.OnSave += DeferredSave.Clear;
+            DeferredSaveHooked = true;
+        }
+        DeferredSave.Request(Environment.TickCount64);
+    }
+
+    /// <summary>卸載路徑用：有待存的就同步存掉（不等之後的 ECommons 卸載存檔，萬一它前面那步擲了也不掉資料）。</summary>
+    internal static void FlushDeferredSaveNow()
+    {
+        if(DeferredSave.Pending) EzConfig.Save();
+    }
+
     internal static void Tick()
     {
+        if(DeferredSave.TakeDue(Environment.TickCount64)) EzConfig.Save();
         if(Svc.Condition[ConditionFlag.OccupiedSummoningBell])
         {
             WriteOfflineData(false, false);
@@ -70,7 +93,8 @@ internal static unsafe class OfflineDataManager
         data.Name = name;
     }
 
-    internal static void WriteOfflineData(bool writeGatherables, bool saveConfig)
+    /// <param name="deferSave">與 <paramref name="saveConfig"/> 一起用：走到原本存檔的那一步時改為 <see cref="RequestDeferredSave"/>。</param>
+    internal static void WriteOfflineData(bool writeGatherables, bool saveConfig, bool deferSave = false)
     {
         if(!ProperOnLogin.PlayerPresent) return;
         if(C.Blacklist.Any(x => x.CID == Svc.PlayerState.ContentId)) return;
@@ -232,7 +256,11 @@ internal static unsafe class OfflineDataManager
         data.WriteOfflineInventoryData();
         data.WriteOfflineAllowanceData();
         C.OfflineData.RemoveAll(x => x.World == "" && x.Name == "Unknown");
-        if(saveConfig) EzConfig.Save();
+        if(saveConfig)
+        {
+            if(deferSave) RequestDeferredSave();
+            else EzConfig.Save();
+        }
     }
 
     /// <summary>等同 <c>C.OfflineData.TryGetFirst(x =&gt; x.CID == cid, ...)</c>（取第一個符合的），但不配置列舉器。</summary>

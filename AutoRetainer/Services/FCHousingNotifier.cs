@@ -3,7 +3,6 @@ using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Memory;
 using Dalamud.Plugin.Services;
 using ECommons.ChatMethods;
-using ECommons.Configuration;
 using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI;
@@ -118,7 +117,7 @@ public sealed unsafe class FCHousingNotifier : IDisposable
             if(Player.Interactable && Player.IsInHomeWorld) changed |= ReadOwnEstate();
             changed |= AnnounceEligible();
         }
-        if(changed) EzConfig.Save();
+        if(changed) Modules.OfflineDataManager.RequestDeferredSave();
     }
 
     private bool ReadProfile()

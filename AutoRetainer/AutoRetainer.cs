@@ -802,6 +802,7 @@ public unsafe class AutoRetainer : IDalamudPlugin
             Safe(() => EzIpcFailureLog.Disable());
             Safe(() => Services.Lifestream.LifestreamHousePath.Dispose());
             Safe(() => PostprocessLockWatch.Dispose());
+            Safe(OfflineDataManager.FlushDeferredSaveNow);
             PunishLibMain.Dispose();
             ECommonsMain.Dispose();
         }
@@ -917,14 +918,15 @@ public unsafe class AutoRetainer : IDalamudPlugin
             if(Player.Available)
             {
                 PluginLog.Verbose($"Writing logout offline data...");
-                OfflineDataManager.WriteOfflineData(true, true);
+                OfflineDataManager.WriteOfflineData(true, true, deferSave: true);
             }
         }
         if(flag == ConditionFlag.OccupiedSummoningBell)
         {
             TempCollectSession.OnBellOccupiedChanged(value);
             SchedulerMain.EntrustBellSession++;
-            OfflineDataManager.WriteOfflineData(true, true);
+            // 開鈴只延後存檔；關鈴寫的是剛派出的探險結果，照舊立刻存。
+            OfflineDataManager.WriteOfflineData(true, true, deferSave: value);
             if(!value)
             {
                 ConditionWasEnabled = false;

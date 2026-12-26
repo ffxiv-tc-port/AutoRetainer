@@ -196,7 +196,7 @@ internal static unsafe partial class MultiMode
                 TaskChangeCharacter.Expected = null;
             }
             BailoutManager.IsLogOnTitleEnabled = false;
-            WriteOfflineData(true, true);
+            WriteOfflineData(true, true, deferSave: true);
             if(LastLogin == Svc.PlayerState.ContentId && Active)
             {
                 DuoLog.Error("Multi mode disabled as it have detected duplicate login.");
