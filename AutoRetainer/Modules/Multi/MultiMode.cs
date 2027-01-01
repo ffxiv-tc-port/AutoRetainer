@@ -248,6 +248,7 @@ internal static unsafe partial class MultiMode
             return;
         }
         LastLogin = 0;
+        TaskTeleportToProperty.ClearRetryHold();
         if(!TaskTeleportToProperty.ShouldVoidHET())
         {
             if(C.MultiHETOnEnable && Player.Available && CanHET && Data.ShouldHETBySettings())
